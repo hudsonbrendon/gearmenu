@@ -1,0 +1,123 @@
+<h1 align="center">Gear Menu</h1>
+
+<p align="center"><b>An open game menu for the Game Gear flash cartridge (EverDrive GG / Flash Gear clones):
+covers, game info, cheats, themes and saves, written from scratch.</b></p>
+
+<p align="center">
+<a href="https://github.com/hudsonbrendon/gearmenu/actions/workflows/build.yml"><img src="https://github.com/hudsonbrendon/gearmenu/actions/workflows/build.yml/badge.svg" alt="build"></a>
+<a href="https://github.com/hudsonbrendon/gearmenu/releases"><img src="https://img.shields.io/github/v/release/hudsonbrendon/gearmenu" alt="release"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT"></a>
+<a href="https://buymeacoffee.com/hudsonbrendon"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-%E2%98%95-FFDD00?logo=buymeacoffee&logoColor=black" alt="Buy me a coffee"></a>
+</p>
+
+<p align="center"><img src="docs/telas.png" alt="Game list with cover, game screen and loading screen"></p>
+
+Gear Menu is a firmware of its own for the **Flash Gear / EverDrive GG** cartridge (the Game Gear clone of the
+Master EverDrive v1). It reads the SD card, lists your folders and loads Game Gear, Master System and SG-1000 games.
+It is the sibling of [Cube Menu](https://github.com/hudsonbrendon/cubemenu) (GameCube) and
+[Cast Menu](https://github.com/hudsonbrendon/castmenu) (Dreamcast).
+
+It runs **as a game**: copy `gearmenu.gg` to the root of the card and open it from the cartridge's stock menu.
+It does not replace the system stored in the cartridge; power off and on and the stock menu is back.
+
+## Features
+
+- **Covers in the list**: the box art of the selected game shows up next to the file list, on the game screen and
+  on the loading screen (56x72, 12 colours, from `GEARMENU/covers.gmc`).
+- **Game screen**: year, genre, publisher and number of players (`GEARMENU/info.gmc`).
+- **Game Genie cheats**: pick them per game (Down on the game screen). They are ROM patches applied while the game
+  is written to the cartridge, for that session only. Action Replay codes change RAM and a flash cartridge cannot apply them.
+- **Saves**: before loading another game, the save of the previous one goes back to `SAVE/<game>.srm`; the `.srm` of
+  the new one is restored. It uses the same record as the stock system, so saves stay valid if you go back to it.
+- **Favourites and recents**, kept in the cartridge and opened from the quick menu.
+- **8 themes**, Portuguese / English, settings kept in the cartridge (FRAM).
+- **Intro with sound**, which can be skipped (1, 2 or START) or turned off.
+- **Checked loading**: games up to 1 MB, progress bar, and a checksum pass after writing. If it fails the game does
+  not start (`ERRO 37`).
+- Folder browser with long names, alphabetical order (folders first), up to 512 entries per folder.
+- **Demo mode**: on a plain emulator (no cartridge) it shows a sample tree, so you can look at screens and themes.
+
+<p align="center"><img src="docs/temas.png" alt="The 8 themes"></p>
+
+<p align="center"><img src="docs/abertura.png" alt="Intro, demo mode and quick menu, running in Gearsystem"></p>
+
+## Install
+
+1. Download `gearmenu.gg` from the [releases](https://github.com/hudsonbrendon/gearmenu/releases) and copy it to the
+   root of the SD card.
+2. Optional, for covers, game info, cheats and saves: with the card mounted, run
+   `python3 tools/cartao.py /Volumes/YOURCARD` (needs `pillow`). It identifies each ROM by CRC32 in the No-Intro lists
+   of [libretro-database](https://github.com/libretro/libretro-database), downloads the art from
+   [libretro-thumbnails](https://github.com/libretro-thumbnails), builds the packs in `GEARMENU/` and creates the
+   missing `SAVE/<game>.srm` files. No ROM leaves your computer.
+3. Eject the card, put it in the cartridge and open `gearmenu.gg` from the stock menu.
+
+## Controls
+
+| Button | List | Game screen |
+|---|---|---|
+| Up / Down | move | |
+| Left / Right | page | |
+| 1 | open the folder or the game | play |
+| 2 | back one folder | back |
+| START | quick menu (theme, language, intro, recents, favourites, store save, card, about) | toggle favourite |
+| Down | | cheats of the game (1 turns on/off) |
+
+## Build and test
+
+Needs [SDCC](https://sdcc.sourceforge.net) 4.6 (`brew install sdcc`) and a Python with `pillow`, `numpy` and `z80`.
+A different Python or local reference files go in `local.mk` (not versioned), for example `PY = /path/to/python -I`.
+
+```sh
+make            # build/gearmenu.gg (128 KB)
+make test       # everything below, in the simulator
+make card       # prepares the card mounted at /Volumes/GAMEGEAR: firmware, missing .srm files, covers, info, cheats
+```
+
+- `tools/sim.py`: simulator of the console with the cartridge (game flash, system flash, FRAM, SD over SPI, VDP, PSG).
+  It also flags VDP writes that are too fast for the real chip.
+- `tools/mkfixture.py`: test cards with **no commercial ROM**: the "games" are fixed pseudo-random bytes, the covers
+  are drawn by the script and the cheats come from those bytes.
+- `tools/test_load.py`: game loading. The flash must equal the file read from the card by an independent FAT reader,
+  and the erased sectors, the exact sequence of flash commands, the FRAM record and the launch registers must equal
+  the recorded reference of the version that works on the real cartridge.
+- `tools/test_save.py`: save goes back to the right `.srm` and only those sectors of the card change; restore;
+  a flash bit that does not program is caught by the checksum.
+- `tools/test_extras.py`, `tools/test_cheats.py`: covers, favourites, recents; a cheat is turned on and the flash is
+  compared with the ROM patched by an oracle in Python.
+- `tools/test_os.py`, `tools/test_install.py`: the system-image variant (see below).
+- `tools/gearsys.py`: drives [Gearsystem](https://github.com/drhelius/Gearsystem) through its MCP server, to check the
+  screens on a real emulator.
+
+Some checks only run when you have the files at hand (they are never in this repository): the intro recorded from
+your own ROM (`SONIC_ROM`), and the install path through the stock updater (`ref/os-v9.mso`, `ref/os-v8.mso`).
+
+### The intro
+
+By default the build synthesises its own intro (logo animation, bells, choir). If `local.mk` sets `SONIC_ROM` to
+your own Sonic The Hedgehog (Game Gear) ROM, the build records that game's opening screen in the simulator and plays
+it back instead. The recording is local, for personal use: nothing from the ROM is in this repository or in the releases.
+
+## Booting straight into Gear Menu (experimental)
+
+`make mso` builds `build/gearmenu.mso`, a 32 KB variant that runs as the cartridge's **system** (no intro, it does
+not fit). In the simulator the stock updater installs it and the stock system can be put back the same way.
+**It has not been installed on a real cartridge**, replacing the system can leave the cartridge without its main
+menu, and that is why it is not in the releases. Read [docs/instalacao-fixa.md](docs/instalacao-fixa.md) (Portuguese) first.
+
+## Safety
+
+- The **system** flash is never selected by the game build: every write happens with `FFFC = 0x02` (game area).
+  Rewriting the game area is what the stock system does for every game it loads.
+- On the console the SD card is only written in the sectors of a `.srm` that already exists (the firmware does not
+  create files or touch the FAT); `tools/cartao.py` creates the `.srm` files on the computer.
+- Error codes: 32 erase, 34 SD read, 35 program, 37 verify, 38 save.
+
+Tested on one cartridge (a Flash Gear Pro, CPLD version 3, stock OS v9). Hardware notes in
+[docs/hardware.md](docs/hardware.md) and project status in [docs/STATUS.md](docs/STATUS.md) (both in Portuguese).
+
+## Credits
+
+Font: [unscii-8](http://viznut.fi/unscii/) (public domain). The hardware interface was worked out by reverse
+engineering and with the help of [ggflashcart](https://github.com/sveggeth/ggflashcart) (MIT).
+Contains no code from Krikzz or from MGR-GG OS. Not affiliated with SEGA.

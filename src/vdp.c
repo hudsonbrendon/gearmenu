@@ -1,0 +1,132 @@
+/* Gear Menu - vídeo (VDP modo 4, janela 160x144 do Game Gear) e controles. */
+#include "vdp.h"
+
+extern const u8 font_bin[];
+extern const u8 gfx_tiles[];
+extern const u16 gfx_len;
+
+volatile u8 frame;
+volatile u8 key_acc;                            /* botões vistos pela interrupção desde a última leitura */
+static u8 last_keys, rep;
+
+static const u8 regs[] = {0x06, 0xA0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFB, 0x00, 0x00, 0x00, 0xFF};
+
+void vdp_seek(u16 cmd) __naked {
+    (void)cmd;
+    __asm
+        di
+        ld a, l
+        out (0xbf), a
+        ld a, h
+        out (0xbf), a
+        ei
+        ret
+    __endasm;
+}
+
+/* O VDP real só aceita uma escrita de dados a cada ~28 ciclos enquanto desenha a tela; duas seguidas mais
+   rápidas que isso se atropelam (no emulador passa, no console vira lixo). Toda célula do mapa passa por aqui. */
+void vdp_w2(u16 w) __naked {
+    (void)w;
+    __asm
+        ld a, l
+        out (0xbe), a
+        push af
+        pop af
+        ld a, h
+        out (0xbe), a
+        ret
+    __endasm;
+}
+
+static void reg(u8 r, u8 v) { vdp_seek(0x8000 | ((u16)r << 8) | v); }
+
+void vdp_on(void) { reg(1, 0xE0); }
+void vdp_off(void) { reg(1, 0xA0); }
+
+void vdp_init(void) {
+    u16 i; u8 v, r, g;
+    const u8 *p;
+    for (r = 0; r < sizeof regs; r++) reg(r, regs[r]);
+    vdp_seek(0x4000);                           /* fonte: 96 letras x 3 cores (planos 0, 1 e 0+1) */
+    for (v = 0; v < 3; v++) {
+        p = font_bin;
+        for (i = 0; i < 768; i++) {
+            g = *p++;
+            VDP_DATA = (v != 1) ? g : 0;
+            VDP_DATA = (v != 0) ? g : 0;
+            VDP_DATA = 0; VDP_DATA = 0;
+        }
+    }
+    p = gfx_tiles;
+    for (i = gfx_len; i; i--) VDP_DATA = *p++;
+    vdp_seek(0x7800);                           /* mapa de tiles e sprites: tudo vazio */
+    for (i = 0; i < 0x700; i++) VDP_DATA = 0;
+    vdp_seek(0x7F00); VDP_DATA = 0xD0;
+    __asm__("ei");
+}
+
+u16 vdp_cell(u8 x, u8 y) { return 0x7800 + (((u16)(y + 3) << 6) | ((u16)(x + 6) << 1)); }
+
+void pal_set(const u16 *pal) {
+    u8 i, j;
+    for (j = 0; j < 2; j++) {
+        vdp_seek(0xC000 + j * 32);
+        for (i = 0; i < 8; i++) vdp_w2(pal[i]);
+        pal += 8;
+    }
+}
+
+void fill(u8 x, u8 y, u8 n, u8 attr) {
+    u16 w = (attr & A_BAR) ? 0x0800 : 0;
+    vdp_seek(vdp_cell(x, y));
+    while (n--) vdp_w2(w);
+}
+
+void cls(void) {
+    u8 y;
+    for (y = 0; y < 18; y++) fill(0, y, 20, 0);
+}
+
+static void put(u8 c, u8 attr) {
+    u16 t;
+    if (c < 32 || c > 127) c = '?';
+    t = (u16)(attr & 3) * 96 + (c - 32);
+    vdp_w2((attr & A_BAR) ? t | 0x0800 : t);
+}
+
+void txt(u8 x, u8 y, const char *s, u8 attr) {
+    vdp_seek(vdp_cell(x, y));
+    while (*s) put(*s++, attr);
+}
+
+void txtn(u8 x, u8 y, const char *s, u8 n, u8 attr) {
+    vdp_seek(vdp_cell(x, y));
+    while (n--) put(*s ? *s++ : ' ', attr);
+}
+
+void tile(u8 x, u8 y, u16 t, u8 attr) {
+    vdp_seek(vdp_cell(x, y));
+    vdp_w2((attr & A_BAR) ? t | 0x0800 : t);
+}
+
+void wait(void) { __asm__("halt"); }
+void waitn(u8 n) { while (n--) wait(); }
+
+u8 keys(void) {
+    u8 k = ~PAD_PORT & 0x3F;
+    if (!(START_PORT & 0x80)) k |= K_START;
+    return k;
+}
+
+u8 keys_new(void) {
+    u8 k = keys() | key_acc, n;
+    key_acc = 0;
+    n = k & ~last_keys;
+    if (k != last_keys) rep = 0;
+    else if (k & (K_UP | K_DOWN | K_LEFT | K_RIGHT)) {
+        if (++rep == 18) { n = k; rep = 14; }      /* repete a cada 4 quadros depois de 0,3 s */
+    }
+    last_keys = k;
+    return n;
+}

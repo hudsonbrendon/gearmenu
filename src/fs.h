@@ -1,0 +1,63 @@
+#ifndef FS_H
+#define FS_H
+#include "hw.h"
+
+#define FS_MAX 512              /* entradas por pasta */
+#define FS_DEPTH 6
+#define FS_FRAGS 48             /* fragmentos aceitos num jogo */
+#define FS_SAVEFRAGS 8
+
+#define FT_DIR 0
+#define FT_GG 1
+#define FT_SMS 2
+#define FT_SG 3
+#define FT_NONE 7
+
+#define FE_NOCARD 1
+#define FE_READ 2
+#define FE_FORMAT 3
+#define FE_BIG 4
+#define FE_FRAG 5
+
+extern u16 fs_n;                /* entradas da pasta atual (pastas primeiro, depois jogos, em ordem) */
+extern u8 fs_depth;
+extern u8 demo;                 /* 1 = sem a fita (emulador comum): árvore de demonstração */
+
+u8 fs_mount(void);
+void fs_list(void);
+u8 fs_type(u16 i);
+void fs_name(u16 i, char *out, u8 max);
+u32 fs_size(u16 i);
+const char *fs_title(void);
+void fs_enter(u16 i);
+void fs_up(void);
+u8 fs_pick(u16 i);              /* escolhe o item i da pasta atual como "o jogo" */
+u8 fs_pick_slot(u8 slot);       /* idem, a partir de um atalho (recente/favorito); 0 = achou */
+u8 fs_game_type(void);
+u32 fs_game_size(void);
+const char *fs_game_name(void);
+u8 fs_prepare(void);            /* monta extensões e parâmetros da carga do jogo escolhido; 0 = ok */
+u8 fs_cover(void);              /* capa do jogo escolhido para a VRAM (tiles 320.., cores 4-15 da paleta 1); 1 = há */
+u8 fs_has_covers(void);
+u8 fs_info_load(void);          /* registro de informações do jogo escolhido em SECBUF; 1 = há */
+#define INFO_YEAR (*(u16 *)SECBUF)
+#define INFO_USERS (SECBUF[2])
+#define INFO_GENRE ((const char *)SECBUF + 3)
+#define INFO_DEV ((const char *)SECBUF + 19)
+#define INFO_PUB ((const char *)SECBUF + 43)
+#define INFO_REGION ((const char *)SECBUF + 67)
+u8 fs_cheats(void);             /* nº de cheats do jogo escolhido (registro fica em SECBUF até a próxima leitura) */
+const char *fs_cheat_name(u8 i);
+extern u8 fs_cheat_mask;        /* cheats ligados para a próxima carga */
+void fs_lists_init(void);
+u8 fs_slot_name(u8 slot, char *out, u8 max);    /* 0-7 recentes, 8-15 favoritos; 0 = vazio */
+void fs_recent_push(void);
+u8 fs_fav_is(void);
+u8 fs_fav_toggle(void);
+u8 fs_save_backup(void);        /* FRAM -> SAVE/<jogo anterior>.srm; 0 = gravou */
+void fs_fram(u8 page, u16 src, u16 dst, u16 len);
+void fs_record_init(void);
+u8 fs_resume(void);             /* dispara o jogo já gravado na flash; volta só se não houver */
+u8 fs_info(u8 what);            /* 0: cartão SDHC?  1: setores por cluster */
+
+#endif

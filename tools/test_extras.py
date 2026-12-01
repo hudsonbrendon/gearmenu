@@ -1,0 +1,37 @@
+"""Capas, favoritos e recentes no simulador, sobre um cartão preparado por tools/cartao.py.
+uso: test_extras.py GEARMENU.gg IMAGEM_PREPARADA"""
+import sys, subprocess, os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sim
+from test_save import NOINTRO
+
+if __name__ == '__main__':
+    rom = open(sys.argv[1], 'rb').read(); img = sys.argv[2]; work = img + '.run'
+    subprocess.run(['cp', '-c', img, work], check=True)
+    s = sim.Sim(rom, work); s.sram[1][0x3800:0x3808] = NOINTRO; s.sram[1][0x201:0x203] = b'\x55\xaa'
+    def fr(n):
+        for _ in range(n): s.frame()
+    def tap(k, n=1):
+        for _ in range(n): s.buttons(k); fr(4); s.buttons(''); fr(10)
+    def scr(): return ' / '.join(r.strip() for r in s.text(base=0) if r.strip(' .'))
+    ok = True
+    fr(200); root = scr(); tap('1'); fr(90); tap('D', 2); fr(40)
+    cell = s.vdp.vram[((s.vdp.reg[2] & 0xE) << 10) + (2 + 3) * 64 + (13 + 6) * 2] | (s.vdp.vram[((s.vdp.reg[2] & 0xE) << 10) + (2 + 3) * 64 + (13 + 6) * 2 + 1] & 1) << 8
+    print('0. capa já ao lado da lista (sem abrir o jogo):', 'OK' if cell == 320 else 'FALHOU'); ok &= cell == 320
+    tap('1'); fr(60)
+    cover = sum(1 for i in range(63 * 32) if s.vdp.vram[320 * 32 + i]) > 200          # tiles da capa preenchidos
+    v = s.vdp; nt = (v.reg[2] & 0xE) << 10
+    t = 'GEARMENU' not in root.upper().replace('GEAR MENU', '') and 'Hook (USA)' in scr() and cover
+    print('1. pasta GEARMENU escondida, tela do jogo com capa:', 'OK' if t else 'FALHOU'); ok &= t
+    tap('S'); fr(40); t = '* Favorito' in scr(); print('2. marcar favorito:', 'OK' if t else 'FALHOU'); ok &= t
+    tap('2'); fr(40); tap('S'); fr(30); tap('D', 4); tap('1'); fr(40)
+    t = 'Favoritos' in scr() and 'Hook (USA)' in scr(); print('3. lista de favoritos:', 'OK' if t else 'FALHOU'); ok &= t
+    tap('1'); fr(60); tap('1'); fr(20)
+    while s.frames < 4000 and not (s.programmed and not s.regs_on and s.cfg & 0x20 and s.m.pc < 0x4000): fr(20)
+    rec = bytes(s.sram[1][:0x80]).split(b'\0')[0]
+    r0 = bytes(s.sram[1][0x300C:0x3080]).split(b'\0')[0]
+    t = rec == b'Hook (USA).gg' and r0 == rec and not s.fatal and not s.sd.writes
+    print('4. carga pelo atalho, entra nos recentes, cartão intocado:', 'OK' if t else 'FALHOU', rec, r0, s.fatal[:1]); ok &= t
+    t = not s.vdp_fast; print('5. nenhuma escrita rápida demais para o vídeo real:', 'OK' if t else 'FALHOU %s' % s.vdp_fast[:3]); ok &= t
+    os.remove(work)
+    print('RESULTADO:', 'OK' if ok else 'FALHOU'); sys.exit(0 if ok else 1)
