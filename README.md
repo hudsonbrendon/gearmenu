@@ -1,4 +1,4 @@
-<h1 align="center">Gear Menu</h1>
+<p align="center"><img src="docs/logo.png" width="360" alt="Gear Menu"></p>
 
 <p align="center"><b>An open game menu for the Game Gear flash cartridge (EverDrive GG / Flash Gear clones):
 covers, game info, cheats, themes and saves, written from scratch.</b></p>
@@ -10,7 +10,7 @@ covers, game info, cheats, themes and saves, written from scratch.</b></p>
 <a href="https://buymeacoffee.com/hudsonbrendon"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-%E2%98%95-FFDD00?logo=buymeacoffee&logoColor=black" alt="Buy me a coffee"></a>
 </p>
 
-<p align="center"><img src="docs/telas.png" alt="Game list with cover, game screen and loading screen"></p>
+<p align="center"><img src="docs/telas.png" alt="Boot logo, game list with cover, game screen and loading screen"></p>
 
 Gear Menu is a firmware of its own for the **Flash Gear / EverDrive GG** cartridge (the Game Gear clone of the
 Master EverDrive v1). It reads the SD card, lists your folders and loads Game Gear, Master System and SG-1000 games.
@@ -86,6 +86,8 @@ make card       # prepares the card mounted at /Volumes/GAMEGEAR: firmware, miss
 - `tools/test_extras.py`, `tools/test_cheats.py`: covers, favourites, recents; a cheat is turned on and the flash is
   compared with the ROM patched by an oracle in Python.
 - `tools/test_os.py`, `tools/test_install.py`: the system-image variant (see below).
+- `tools/shots.py`, `tools/logo.py`: the screenshots and the logo of this page, straight from the simulator and from the
+  same drawing the firmware uses.
 - `tools/gearsys.py`: drives [Gearsystem](https://github.com/drhelius/Gearsystem) through its MCP server, to check the
   screens on a real emulator.
 
@@ -120,4 +122,5 @@ Tested on one cartridge (a Flash Gear Pro, CPLD version 3, stock OS v9). Hardwar
 
 Font: [unscii-8](http://viznut.fi/unscii/) (public domain). The hardware interface was worked out by reverse
 engineering and with the help of [ggflashcart](https://github.com/sveggeth/ggflashcart) (MIT).
-Contains no code from Krikzz or from MGR-GG OS. Not affiliated with SEGA.
+Contains no code from Krikzz or from MGR-GG OS.
+The logo is original lettering in the spirit of the classic SEGA wordmark; this project is not affiliated with SEGA.

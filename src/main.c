@@ -3,7 +3,7 @@
 #include "fs.h"
 #include "ui.h"
 
-#define VERSION "0.1"
+#define VERSION "0.2"
 #define ROWS 14
 #define T(i) S[lang][i]
 
@@ -189,13 +189,12 @@ static void launch(void) {
     pal_set(themes[theme]);
     cls();
     fill(0, 0, 20, A_BAR); center(0, T(S_LOADING), A_BAR);
-    fill(0, 17, 20, A_BAR);
+    center(17, T(S_NOPOWER), A_BAR);            /* vale do começo ao fim: o save do jogo anterior também está sendo gravado */
     if (fs_cover()) { cover_tiles(6, 2); name_line(12, A_ACC); by = 14; }
     else { name_line(6, A_ACC); by = 9; }
     for (c = 0; c < 18; c++) tile(1 + c, by, T_EMPTY, 0);
-    center(by + 2, T(S_SAVING), A_DIM);
-    fs_save_backup();                           /* o save do jogo anterior volta ao seu .srm */
-    center(by + 2, T(S_WAIT), A_DIM);
+    center(by + 2, T(S_LOADGAME), A_DIM);
+    fs_save_backup();                           /* o save do jogo anterior volta ao seu .srm (faz parte da carga) */
     e = fs_prepare();
     if (e) {
         center(by + 2, T(e == FE_BIG ? S_BIG : e == FE_FRAG ? S_FRAG : S_RDERR), A_ACC);
@@ -210,10 +209,9 @@ static void launch(void) {
         wait_key(K_2 | K_1);
         return;
     }
-    center(by + 2, T(S_NOPOWER), A_DIM);
     fs_recent_push();
     IO_BAR = vdp_cell(1, by);
-    IO_ERRAD = vdp_cell(6, by + 2);
+    IO_ERRAD = vdp_cell(6, by + 1);             /* "ERRO xx" entre a barra e a mensagem */
     drv_call(DRV_LOAD);                         /* apaga a flash de jogo (este menu) e não volta */
 }
 
@@ -413,11 +411,13 @@ static void quick_menu(void) {
 
 /* ------------------------------------------------------------------ partida */
 static void splash(void) {
-    u8 x, f;
+    u8 f;
     cls();
-    for (x = 0; x < 10; x++) { tile(5 + x, 7, T_LOGO + x, 0); tile(5 + x, 8, T_LOGO + 10 + x, 0); }
-    center(10, "v" VERSION, A_DIM);
-    for (f = 0; f < 70 && !keys(); f++) wait();
+    logo_draw(3);
+    center(14, "v" VERSION, A_DIM);
+    for (f = 0; f < 90 && !keys(); f++) wait();
+    cls();
+    pal_set(themes[theme]);
 }
 
 void main(void) {
@@ -433,7 +433,7 @@ void main(void) {
     if (intro) intro_play();                    /* a abertura só existe na versão que roda como jogo */
 #endif
     vdp_init();
-    pal_set(themes[theme]);
+    pal_set(splash_pal);
     vdp_on();
     splash();
     for (;;) {

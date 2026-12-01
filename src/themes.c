@@ -34,6 +34,9 @@ const u16 themes[N_THEMES][16] = {
      C(15, 8, 2), C(3, 1, 5), C(9, 4, 3), C(15, 15, 15), ICONS},
 };
 
+const u16 splash_pal[16] = {C(15, 15, 15), C(0, 6, 10), C(8, 11, 13), C(0, 6, 10), ICONS,
+                            C(15, 15, 15), C(0, 6, 10), C(8, 11, 13), C(0, 6, 10), ICONS};
+
 /* textos: [idioma][id] */
 const char *const S[2][N_STR] = {
     {"1:ABRIR 2:VOLTA ST:+", "1:ABRIR        ST:+", "PASTA VAZIA", "LENDO...", "SEM CARTAO SD", "ERRO DE LEITURA",
@@ -43,7 +46,7 @@ const char *const S[2][N_STR] = {
      "Sim", "Nao", "Portugues", "MENU", "Save guardado", "Sem save a guardar", "Firmware livre para",
      "Flash Gear / EDGG", "por Hudson Brendon", "<>:MUDA 1:OK 2:SAI", "Falha ao guardar", "pasta",
      "DEMO", "NAO ESTA NO CARTAO", "(vazio)", "* Favorito", "Favoritos: cheio", "1:JOGA 2:VOLTA ST:*",
-     "1:ABRIR     2:VOLTAR", "ST: favorito", "CHEATS", "1:LIGA      2:VOLTAR", "Baixo:cheats", "Jogo na flash", "Flash sem jogo", "1 jogador", " jogadores", "Preparando..."},
+     "1:ABRIR     2:VOLTAR", "ST: favorito", "CHEATS", "1:LIGA      2:VOLTAR", "Baixo:cheats", "Jogo na flash", "Flash sem jogo", "1 jogador", " jogadores", "Carregando o jogo..."},
     {"1:OPEN  2:BACK  ST:+", "1:OPEN         ST:+", "EMPTY FOLDER", "READING...", "NO SD CARD", "READ ERROR",
      "USE FAT32", "1: try again", "1:PLAY       2:BACK", "LOADING", "Storing the save...", "Do not power off",
      "LARGER THAN 1 MB", "TOO FRAGMENTED", "DEMO MODE", "No cartridge: nothing", "was written.", "2:BACK",
@@ -51,5 +54,5 @@ const char *const S[2][N_STR] = {
      "Yes", "No", "English", "MENU", "Save stored", "No save to store", "Free firmware for",
      "Flash Gear / EDGG", "by Hudson Brendon", "<>:SET 1:OK 2:EXIT", "Could not store", "folder",
      "DEMO", "NOT ON THE CARD", "(empty)", "* Favourite", "Favourites: full", "1:PLAY 2:BACK ST:*",
-     "1:OPEN       2:BACK", "ST: favourite", "CHEATS", "1:TOGGLE     2:BACK", "Down: cheats", "Game in flash", "No game in flash", "1 player", " players", "Preparing..."},
+     "1:OPEN       2:BACK", "ST: favourite", "CHEATS", "1:TOGGLE     2:BACK", "Down: cheats", "Game in flash", "No game in flash", "1 player", " players", "Loading the game..."},
 };

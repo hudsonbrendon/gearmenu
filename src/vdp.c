@@ -4,6 +4,9 @@
 extern const u8 font_bin[];
 extern const u8 gfx_tiles[];
 extern const u16 gfx_len;
+extern const u8 logo_tiles[], logo_map[];
+extern const u16 logo_len;
+extern const u8 logo_w, logo_h;
 
 volatile u8 frame;
 volatile u8 key_acc;                            /* botões vistos pela interrupção desde a última leitura */
@@ -108,6 +111,19 @@ void txtn(u8 x, u8 y, const char *s, u8 n, u8 attr) {
 void tile(u8 x, u8 y, u16 t, u8 attr) {
     vdp_seek(vdp_cell(x, y));
     vdp_w2((attr & A_BAR) ? t | 0x0800 : t);
+}
+
+void logo_draw(u8 y) {
+    const u8 *p = logo_tiles;
+    u16 i;
+    u8 r, c, v;
+    vdp_seek(0x4000 + T_BIG * 32);              /* 2 planos guardados; os outros 2 ficam zerados */
+    for (i = logo_len >> 1; i; i--) { vdp_w2(p[0] | ((u16)p[1] << 8)); vdp_w2(0); p += 2; }
+    p = logo_map;
+    for (r = 0; r < logo_h; r++) {
+        vdp_seek(vdp_cell((20 - logo_w) >> 1, y + r));
+        for (c = logo_w; c; c--) { v = *p++; vdp_w2(v ? T_BIG - 1 + v : 0); }
+    }
 }
 
 void wait(void) { __asm__("halt"); }

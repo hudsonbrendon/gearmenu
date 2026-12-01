@@ -25,7 +25,8 @@
 #define T_SG (T_GFX + 5)
 #define T_UP (T_GFX + 6)
 #define T_DOWN (T_GFX + 7)
-#define T_LOGO (T_GFX + 8)      /* logotipo: 10 x 2 tiles */
+#define T_LOGO (T_GFX + 8)      /* logotipo pequeno: 10 x 2 tiles */
+#define T_BIG 320                /* logotipo grande da partida: usa os tiles das capas, que só entram depois */
 
 extern volatile u8 frame;
 extern volatile u8 key_acc;
@@ -42,6 +43,7 @@ void fill(u8 x, u8 y, u8 n, u8 attr);           /* n espaços */
 void txt(u8 x, u8 y, const char *s, u8 attr);
 void txtn(u8 x, u8 y, const char *s, u8 n, u8 attr);   /* exatamente n células (corta ou completa) */
 void tile(u8 x, u8 y, u16 t, u8 attr);
+void logo_draw(u8 y);                           /* logotipo grande, centrado, a partir da linha y */
 void wait(void);
 void waitn(u8 n);
 u8 keys(void);                                  /* botões apertados agora */

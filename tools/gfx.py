@@ -3,6 +3,8 @@ Cores dos tiles (índices na paleta): 0 fundo, 1 texto, 2 apagado, 3 destaque, 4
 import sys
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import logo as biglogo
 
 ROOT = Path(__file__).resolve().parent.parent
 ICONS = {
@@ -43,5 +45,8 @@ def carr(name, data):
 
 font = (ROOT / 'assets/font.bin').read_bytes()
 gfx = b''.join(tile_bytes(ICONS[k]) for k in ('full', 'empty', 'folder', 'gg', 'sms', 'sg', 'up', 'down')) + logo()
+bt, bm = biglogo.tiles()
+assert len(bt) // 16 <= 128, 'logotipo grande não cabe nos tiles 320-447'
 out = '/* gerado por tools/gfx.py */\n' + carr('font_bin', font) + carr('gfx_tiles', gfx) + 'const unsigned int gfx_len = %d;\n' % len(gfx)
+out += carr('logo_tiles', bt) + carr('logo_map', bm) + 'const unsigned int logo_len = %d;\nconst unsigned char logo_w = %d, logo_h = %d;\n' % (len(bt), biglogo.BW // 8, biglogo.BH // 8)
 Path(sys.argv[1]).write_text(out)
