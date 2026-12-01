@@ -11,7 +11,7 @@ def rows(s): return [r[1:].rstrip() for r in s.text(base=0)[1:15]]
 
 if __name__ == '__main__':
     rom = open(sys.argv[1], 'rb').read(); img = sys.argv[2]; work = img + '.run'
-    subprocess.run(['cp', '-c', img, work], check=True)
+    sim.clone(img, work)
     fat = Fat(work); c, _ = fat.find('Game Gear')
     names = [n for n, cl, sz in fat.entries(c) if n.lower().endswith(('.gg', '.sms', '.sg')) and not n.startswith('.')]
     order = sorted(range(len(names)), key=lambda i: (names[i][:3].upper(), i))       # a regra do firmware: 3 letras, depois a ordem do cartão

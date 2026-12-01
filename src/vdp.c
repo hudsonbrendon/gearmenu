@@ -10,6 +10,8 @@ extern const u8 logo_w, logo_h;
 
 volatile u8 frame;
 volatile u8 key_acc;                            /* botões vistos pela interrupção desde a última leitura */
+volatile u8 snd;                                /* quadros que faltam para o bipe calar (a interrupção conta) */
+u8 snd_on = 1;
 static u8 last_keys, rep;
 
 static const u8 regs[] = {0x06, 0xA0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFB, 0x00, 0x00, 0x00, 0xFF};
@@ -66,6 +68,7 @@ void vdp_init(void) {
     vdp_seek(0x7800);                           /* mapa de tiles e sprites: tudo vazio */
     for (i = 0; i < 0x700; i++) VDP_DATA = 0;
     vdp_seek(0x7F00); VDP_DATA = 0xD0;
+    PSG_PORT = 0x9F; PSG_PORT = 0xBF; PSG_PORT = 0xDF; PSG_PORT = 0xFF;     /* os 4 canais calados */
     __asm__("ei");
 }
 
@@ -135,6 +138,16 @@ u8 keys(void) {
     return k;
 }
 
+void beep_off(void) { snd = 0; PSG_PORT = 0x9F; }
+
+static void beep(u8 k) {                        /* agudo curto ao mover, mais agudo ao confirmar, grave ao voltar */
+    u8 p;
+    if (!snd_on) return;
+    p = (k & (K_1 | K_START)) ? 0x38 : (k & K_2) ? 0x90 : 0x58;
+    PSG_PORT = 0x80 | (p & 15); PSG_PORT = p >> 4; PSG_PORT = 0x94;
+    snd = (k & (K_1 | K_2 | K_START)) ? 4 : 2;
+}
+
 u8 keys_new(void) {
     u8 k = keys() | key_acc, n;
     key_acc = 0;
@@ -144,5 +157,6 @@ u8 keys_new(void) {
         if (++rep == 18) { n = k; rep = 14; }      /* repete a cada 4 quadros depois de 0,3 s */
     }
     last_keys = k;
+    if (n) beep(n);
     return n;
 }

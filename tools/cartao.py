@@ -9,9 +9,13 @@
 Capas: identifica cada ROM pelo CRC32 nas listas No-Intro do libretro-database e busca a arte no
 libretro-thumbnails (caixa, senão tela de título). Tudo fica em cache; nenhuma ROM sai do computador.
 
-uso: cartao.py RAIZ_DO_CARTAO [--sem-capas] [--offline]
+  - regrava cada pasta de jogos em ordem alfabética no próprio cartão (a FAT guarda a ordem de criação): a lista
+    abre mais depressa e em ordem de verdade, porque o console só confere as 3 primeiras letras;
+  - compila GEARMENU/themes.txt (temas feitos por você) em GEARMENU/themes.gmc.
+
+uso: cartao.py RAIZ_DO_CARTAO [--sem-capas] [--sem-ordenar] [--offline]
 """
-import json, re, struct, sys, urllib.parse, urllib.request, zlib
+import configparser, json, os, re, struct, sys, urllib.parse, urllib.request, zlib
 from pathlib import Path
 from PIL import Image
 
@@ -188,6 +192,69 @@ def name_hash(filename):
         h = (h * 33 + o) & 0xFFFFFFFF
     return h
 
+# ---------------------------------------------------------------- temas do usuário
+THEME_KEYS = ('fundo', 'texto', 'apagado', 'destaque', 'barra', 'barra_texto', 'barra_apagado', 'barra_destaque')
+ICONS = (0x2CF, 0x06A, 0xFA3, 0x33F)             # cores dos ícones, iguais às do firmware (src/themes.c)
+THEME_TEMPLATE = """# Temas do Gear Menu feitos por voce. Cada [secao] e um tema (ate 8, nome de ate 11 letras sem acento).
+# Cores em #RRGGBB; o Game Gear tem 16 niveis por canal, entao #FF8800 e #F08000 saem iguais.
+# Depois de editar, rode tools/cartao.py de novo (ou "make card"): ele gera o themes.gmc que o console le.
+# Tire o "#" das linhas abaixo para ativar o exemplo.
+
+#[Exemplo]
+#fundo          = #102030
+#texto          = #FFFFFF
+#apagado        = #7090B0
+#destaque       = #FFCC22
+#barra          = #22BBFF
+#barra_texto    = #102030
+#barra_apagado  = #105080
+#barra_destaque = #FFFFFF
+"""
+
+def color(v):
+    m = re.fullmatch(r'#?([0-9a-fA-F]{6})', v.strip())
+    assert m, 'cor inválida (use #RRGGBB): %r' % v
+    r, g, b = (min(15, (int(m.group(1)[i:i + 2], 16) + 8) // 17) for i in (0, 2, 4))
+    return (b << 8) | (g << 4) | r
+
+def themes_pack(text):
+    """themes.txt -> bytes de themes.gmc (None se não houver tema): setor 0 = marca e nº, setor 1 = registros de 44 bytes."""
+    cp = configparser.ConfigParser(); cp.read_string(text)
+    recs = []
+    for name in cp.sections()[:8]:
+        missing = [k for k in THEME_KEYS if k not in cp[name]]
+        assert not missing, 'tema [%s]: falta %s' % (name, ', '.join(missing))
+        c = [color(cp[name][k]) for k in THEME_KEYS]
+        asc = ''.join(ch if 32 <= ord(ch) <= 126 else '?' for ch in name)[:11].encode().ljust(12, b'\0')
+        recs.append(asc + struct.pack('<16H', *c[:4], *ICONS, *c[4:], *ICONS))
+    if not recs: return None
+    return (b'GMCT' + bytes([1, 0, 0, 0]) + struct.pack('<H', len(recs))).ljust(512, b'\0') + b''.join(recs).ljust(512, b'\0')
+
+# ---------------------------------------------------------------- pastas em ordem
+def order_key(d, name):
+    up = ''.join(c.upper() if c.isascii() else c for c in name)       # como o console compara
+    return (name.startswith('.'), not (d / name).is_dir(), up)
+
+def reorder(d, tmp):
+    """Move tudo de `d` para a pasta nova `tmp` em ordem (as entradas ficam gravadas nessa ordem) e a põe no lugar."""
+    for n in sorted(os.listdir(d), key=lambda n: order_key(d, n)): os.rename(d / n, tmp / n)
+    d.rmdir(); tmp.rename(d)
+
+def sort_dirs(root):
+    """Ordena no cartão as pastas que têm jogos. Não copia dados: só troca as entradas de pasta. Devolve quantas mexeu."""
+    done = 0
+    for tmp in [p for p in root.rglob('*.ord') if p.is_dir()]:        # ordenação interrompida antes: termina
+        d = tmp.with_name(tmp.name[:-4])
+        if d.is_dir(): reorder(d, tmp)
+        else: tmp.rename(d)
+        done += 1
+    for d in sorted({p.parent for p in roms(root)} - {root}, key=lambda p: -len(p.parts)):
+        names = os.listdir(d)                                        # na FAT, a ordem em que estão gravadas
+        if names == sorted(names, key=lambda n: order_key(d, n)): continue
+        tmp = d.with_name(d.name + '.ord'); tmp.mkdir()
+        reorder(d, tmp); done += 1
+    return done
+
 def roms(root):
     for p in sorted(root.rglob('*')):
         rel = p.relative_to(root).parts
@@ -206,6 +273,17 @@ def main(argv):
         s = save / (p.stem + '.srm')
         if not s.exists(): s.write_bytes(bytes(16384)); made += 1
     print('%d jogos; %d saves criados (os que já existiam não foram tocados)' % (len(files), made))
+    if '--sem-ordenar' not in argv:
+        n = sort_dirs(root)
+        print('pastas de jogos em ordem alfabética no cartão: %s' % ('já estavam' if not n else '%d regravada(s)' % n))
+        files = list(roms(root))
+    gm = root / 'GEARMENU'; gm.mkdir(exist_ok=True)
+    tf = gm / 'themes.txt'
+    if not tf.exists(): tf.write_text(THEME_TEMPLATE)
+    pack = themes_pack(tf.read_text(errors='replace'))
+    if pack: (gm / 'themes.gmc').write_bytes(pack)
+    else: (gm / 'themes.gmc').unlink(missing_ok=True)
+    print('temas do cartão (GEARMENU/themes.txt): %d' % (struct.unpack_from('<H', pack, 8)[0] if pack else 0))
     if '--sem-capas' in argv: return
     dats = {}; recs = {}; missing = []; chts = {}; cidx = {}; hits = total = 0; metas = {}; infos = {}
     for n, p in enumerate(files):

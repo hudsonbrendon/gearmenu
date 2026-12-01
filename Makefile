@@ -62,18 +62,19 @@ card: build/gearmenu.gg
 	sync && dot_clean -m /Volumes/GAMEGEAR
 	@echo "pronto. Ejete o cartao antes de tirar (diskutil eject /Volumes/GAMEGEAR)."
 
-# ---- cartões de teste (imagens esparsas com a geometria do cartão real; nenhuma ROM comercial: tools/mkfixture.py)
-build/test.img: tools/mkfixture.py tools/mkimg.sh
+# ---- cartões de teste: conteúdo sem ROM comercial (tools/mkfixture.py) em imagens FAT32 esparsas com a geometria
+#      do cartão real, escritas em Python puro (tools/fatimg.py)
+build/test.img: tools/mkfixture.py tools/fatimg.py
 	$(PY) tools/mkfixture.py build/fix/plain $(wildcard $(MGR_ROM))
-	tools/mkimg.sh build/fix/plain $@
+	$(PY) tools/fatimg.py build/fix/plain $@
 
-build/card.img: tools/mkfixture.py tools/cartao.py tools/mkimg.sh | build/gearmenu.gg
+build/card.img: tools/mkfixture.py tools/cartao.py tools/fatimg.py | build/gearmenu.gg
 	$(PY) tools/mkfixture.py build/fix/card --packs build/gearmenu.gg
-	tools/mkimg.sh build/fix/card $@
+	$(PY) tools/fatimg.py build/fix/card $@
 
-build/inst.img: build/gearmenu.mso tools/mkfixture.py tools/mkimg.sh
+build/inst.img: build/gearmenu.mso tools/mkfixture.py tools/fatimg.py
 	$(PY) tools/mkfixture.py build/fix/inst build/gearmenu.mso $(wildcard ref/os-v9.mso)
-	tools/mkimg.sh build/fix/inst $@
+	$(PY) tools/fatimg.py build/fix/inst $@
 
 # Opcionais, só com os arquivos em mãos (local.mk / ref/): diferencial contra o MGR-GG OS (MGR_ROM), abertura gravada
 # (SONIC_ROM) e instalação pelo atualizador do sistema original (ref/os-v9.mso, ref/os-v8.mso).
@@ -83,6 +84,8 @@ test: build/gearmenu.gg build/gearmenu.mso build/test.img build/card.img
 	$(PY) tools/test_save.py build/gearmenu.gg build/test.img
 	$(PY) tools/test_extras.py build/gearmenu.gg build/card.img
 	$(PY) tools/test_cheats.py build/gearmenu.gg build/card.img
+	$(PY) tools/test_ui.py build/gearmenu.gg build/card.img
+	$(PY) tools/test_sort.py build/gearmenu.gg build/sorttest
 	$(PY) tools/test_os.py build/gearmenu.mso build/card.img
 	@if [ -n "$(SONIC_ROM)" ] && [ -e "$(SONIC_ROM)" ]; then $(PY) tools/test_intro.py build/gearmenu.gg "$(SONIC_ROM)" | tail -4; \
 	 else echo "test_intro: pulado (sem SONIC_ROM)"; fi

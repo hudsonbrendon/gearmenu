@@ -7,9 +7,15 @@ import sim
 from test_save import Fat, NOINTRO
 from cartao import name_hash, apply_cheats
 
+def data_end():                                  # fim dos dados do firmware, do mapa do ligador
+    import re
+    m = re.search(r'([0-9A-F]{8})\s+s__INITIALIZED', open(os.path.join(os.path.dirname(sys.argv[1]), 'gearmenu.map')).read())
+    return int(m.group(1), 16) + 2
+
 if __name__ == '__main__':
+    DATA_END = data_end()
     rom = open(sys.argv[1], 'rb').read(); img = sys.argv[2]; work = img + '.run'
-    subprocess.run(['cp', '-c', img, work], check=True)
+    sim.clone(img, work)
     fat = Fat(work)
     c, size = fat.find('GEARMENU/cheats.gmc'); pack = b''.join(fat.sec(l) for l in fat.lbas(c, size // 512))
     count = struct.unpack_from('<H', pack, 8)[0]; nidx = (count + 127) // 128
@@ -37,10 +43,10 @@ if __name__ == '__main__':
     tap('2'); fr(60); tap('1'); fr(20)
     while s.frames < 5000 and not (s.programmed and not s.regs_on and s.cfg & 0x20 and s.m.pc < 0x4000): fr(20)
     flash = bytes(s.flash[:gsize]); diff = [i for i in range(gsize) if plain[i] != want[i]]
-    ok = hint and listed and on and flash == want and flash != plain and not s.fatal and low[0] > 0xDDA5 + 64 and not s.vdp_fast
+    ok = hint and listed and on and flash == want and flash != plain and not s.fatal and low[0] > DATA_END + 64 and not s.vdp_fast
     print('jogo: %s | cheat: "%s" (%d códigos) | bytes que mudam: %s' % (game, cheat, ncodes, ['%05X' % d for d in diff[:6]]))
     print('dica na tela: %s | lista: %s | marcado: %s | flash == ROM corrigida: %s | flash != ROM original: %s | alertas: %s'
           % (hint, listed, on, flash == want, flash != plain, s.fatal[:1]))
-    print('pilha: mínimo SP = %04X (dados terminam em DD3A)' % low[0])
+    print('pilha: mínimo SP = %04X (dados terminam em %04X)' % (low[0], DATA_END))
     os.remove(work)
     print('RESULTADO:', 'OK' if ok else 'FALHOU'); sys.exit(0 if ok else 1)

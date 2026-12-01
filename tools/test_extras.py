@@ -7,7 +7,7 @@ from test_save import NOINTRO
 
 if __name__ == '__main__':
     rom = open(sys.argv[1], 'rb').read(); img = sys.argv[2]; work = img + '.run'
-    subprocess.run(['cp', '-c', img, work], check=True)
+    sim.clone(img, work)
     s = sim.Sim(rom, work); s.sram[1][0x3800:0x3808] = NOINTRO; s.sram[1][0x201:0x203] = b'\x55\xaa'
     def fr(n):
         for _ in range(n): s.frame()

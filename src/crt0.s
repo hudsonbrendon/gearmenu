@@ -53,7 +53,15 @@ irq:    push    af
 1$:     ld      a, (_key_acc)
         or      l
         ld      (_key_acc), a
-        pop     hl
+        ld      a, (_snd)               ; bipe do menu: conta os quadros e cala o canal 0 ao fim
+        or      a
+        jr      z, 2$
+        dec     a
+        ld      (_snd), a
+        jr      nz, 2$
+        ld      a, #0x9f
+        out     (0x7f), a
+2$:     pop     hl
         pop     af
         ei
         reti

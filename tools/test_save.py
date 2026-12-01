@@ -59,7 +59,7 @@ def run(rom, img, keys, prefill=None, frames=1900):
 
 if __name__ == '__main__':
     rom = open(sys.argv[1], 'rb').read(); img = sys.argv[2]; work = img + '.save'; ok = True
-    subprocess.run(['cp', '-c', img, work], check=True)                  # clone APFS: não ocupa espaço
+    sim.clone(img, work)                  # clone APFS: não ocupa espaço
     fat = Fat(work); c, size = fat.find('SAVE/Aladdin (USA, Europe).srm'); want = fat.lbas(c, 32)
     def pre(s):
         s.sram[0][:] = PATTERN; s.sram[1][0x201:0x203] = b'\x55\xaa'
@@ -84,5 +84,18 @@ if __name__ == '__main__':
     t3 = 'ERRO 37' in txt and not getattr(s, 'launched', False)
     print('3. bit defeituoso na flash: tela "%s"; disparou: %s' % ('ERRO 37' if 'ERRO 37' in txt else txt[:60], getattr(s, 'launched', False)))
     ok &= t3
+    # 4-5: o save só é regravado onde mudou
+    fat = Fat(work); c, size = fat.find('SAVE/Aladdin (USA, Europe).srm'); srm = b''.join(fat.sec(l) for l in fat.lbas(c, 32))
+    def same(s, flip=None):
+        s.sram[0][:] = srm; s.sram[1][0x201:0x203] = b'\x55\xaa'
+        if flip is not None: s.sram[0][flip] ^= 0xFF
+        name = b'Aladdin (USA, Europe).gg\0'; s.sram[1][:len(name)] = name
+    s = run(rom, work, LOAD_HOOK, same)
+    t4 = not s.sd.writes and getattr(s, 'launched', False)
+    print('4. save igual ao do cartão: %d setores gravados; jogo disparou: %s' % (len(s.sd.writes), getattr(s, 'launched', False)))
+    s = run(rom, work, LOAD_HOOK, lambda s: same(s, 5 * 512 + 9))
+    t5 = sorted(s.sd.writes) == [want[5]] and Fat(work).sec(want[5])[9] == srm[5 * 512 + 9] ^ 0xFF     # leitor novo: sem buffer velho and getattr(s, 'launched', False)
+    print('5. um byte diferente: %d setor gravado, %s o que mudou' % (len(s.sd.writes), 'exatamente' if sorted(s.sd.writes) == [want[5]] else 'NÃO'))
+    ok &= t4 and t5
     print('RESULTADO:', 'OK' if ok else 'FALHOU'); os.remove(work)
     sys.exit(0 if ok else 1)

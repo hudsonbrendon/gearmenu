@@ -26,6 +26,7 @@ extern u8 demo;                 /* 1 = sem a fita (emulador comum): árvore de d
 u8 fs_mount(void);
 void fs_list(void);
 u8 fs_type(u16 i);
+u8 fs_initial(u16 i);           /* 1ª letra do item (maiúscula) */
 void fs_name(u16 i, char *out, u8 max);
 u32 fs_size(u16 i);
 const char *fs_title(void);
@@ -48,13 +49,19 @@ u8 fs_info_load(void);          /* registro de informações do jogo escolhido e
 #define INFO_REGION ((const char *)SECBUF + 67)
 u8 fs_cheats(void);             /* nº de cheats do jogo escolhido (registro fica em SECBUF até a próxima leitura) */
 const char *fs_cheat_name(u8 i);
-extern u8 fs_cheat_mask;        /* cheats ligados para a próxima carga */
+extern u8 fs_cheat_mask;        /* cheats ligados do jogo escolhido (bit i = cheat i) */
+void fs_cheat_init(void);
+void fs_cheat_recall(void);     /* traz a máscara lembrada para o jogo escolhido */
+void fs_cheat_store(void);      /* guarda a máscara do jogo escolhido na fita */
+u8 fs_themes(void);             /* nº de temas do usuário no cartão (0-8) */
+u8 fs_theme_load(u8 i, u8 *out);    /* 44 bytes: nome (12) + 16 cores; 1 = ok */
 void fs_lists_init(void);
-u8 fs_slot_name(u8 slot, char *out, u8 max);    /* 0-7 recentes, 8-15 favoritos; 0 = vazio */
+#define FS_SLOTS 30             /* atalhos: 0-7 recentes, 8-29 favoritos */
+u8 fs_slot_name(u8 slot, char *out, u8 max);    /* 0 = vazio */
 void fs_recent_push(void);
 u8 fs_fav_is(void);
 u8 fs_fav_toggle(void);
-u8 fs_save_backup(void);        /* FRAM -> SAVE/<jogo anterior>.srm; 0 = gravou */
+u8 fs_save_backup(void);        /* FRAM -> SAVE/<jogo anterior>.srm (só os setores que mudaram); 0 = em dia */
 void fs_fram(u8 page, u16 src, u16 dst, u16 len);
 void fs_record_init(void);
 u8 fs_resume(void);             /* dispara o jogo já gravado na flash; volta só se não houver */

@@ -17,7 +17,7 @@ def last_launch(s):
 
 if __name__ == '__main__':
     mso = open(sys.argv[1], 'rb').read(); img = sys.argv[2]; work = img + '.run'; ok = True
-    subprocess.run(['cp', '-c', img, work], check=True)
+    sim.clone(img, work)
     fat = Fat(work); c, size = fat.find('Game Gear/Hook (USA).gg'); game = b''.join(fat.sec(l) for l in fat.lbas(c, size // 512))
     s = sim.Sim(None, work, os_image=mso); s.sram[1][0x3800:0x3808] = NOINTRO; s.sram[1][0x201:0x203] = b'\x55\xaa'
     sys0 = hashlib.sha1(s.sysflash).hexdigest()

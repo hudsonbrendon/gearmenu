@@ -46,7 +46,7 @@ class SD:
         if self.wbuf is not None:
             self.wbuf.append(v)
             if len(self.wbuf) == 514:
-                self.f.seek(self.write_lba * 512); self.f.write(bytes(self.wbuf[:512]))
+                self.f.seek(self.write_lba * 512); self.f.write(bytes(self.wbuf[:512])); self.f.flush()
                 self.writes.append(self.write_lba)
                 self.wbuf = None; self.write_lba = None
                 self.out.extend([0x05, 0x00, 0x00, 0xFF])
@@ -157,6 +157,13 @@ class VDP:
 def st_page_guard(page):
     """Páginas 00-03 da área de sistema: boot e sistema de reserva. Nada pode gravar ali."""
     return page % 8 < 4
+
+
+def clone(src, dst):
+    """Cópia de trabalho de uma imagem de cartão sem ocupar disco: clone APFS no macOS, reflink/esparsa no Linux."""
+    import subprocess
+    cmd = ['cp', '-c'] if sys.platform == 'darwin' else ['cp', '--reflink=auto', '--sparse=always']
+    subprocess.run(cmd + [src, dst], check=True)
 
 
 class Sim:

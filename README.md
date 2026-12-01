@@ -10,7 +10,7 @@ covers, game info, cheats, themes and saves, written from scratch.</b></p>
 <a href="https://buymeacoffee.com/hudsonbrendon"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-%E2%98%95-FFDD00?logo=buymeacoffee&logoColor=black" alt="Buy me a coffee"></a>
 </p>
 
-<p align="center"><img src="docs/telas.png" alt="Boot logo, game list with cover, game screen and loading screen"></p>
+<p align="center"><img src="docs/demo.gif" width="480" alt="Gear Menu running in the simulator: boot logo, game list with covers, game screen, cheats, loading, themes"></p>
 
 Gear Menu is a firmware of its own for the **Flash Gear / EverDrive GG** cartridge (the Game Gear clone of the
 Master EverDrive v1). It reads the SD card, lists your folders and loads Game Gear, Master System and SG-1000 games.
@@ -24,22 +24,28 @@ It does not replace the system stored in the cartridge; power off and on and the
 
 - **Covers in the list**: the box art of the selected game shows up next to the file list, on the game screen and
   on the loading screen (56x72, 12 colours, from `GEARMENU/covers.gmc`).
+- **Fast, really alphabetical lists**: the card tool rewrites each game folder in alphabetical order on the card, so a
+  folder of 400 games opens about 10 times faster and in true order (the console itself only compares 3 letters).
+  Hold **2** and press Left / Right to jump to the previous / next letter.
 - **Game screen**: year, genre, publisher and number of players (`GEARMENU/info.gmc`).
 - **Game Genie cheats**: pick them per game (Down on the game screen). They are ROM patches applied while the game
-  is written to the cartridge, for that session only. Action Replay codes change RAM and a flash cartridge cannot apply them.
-- **Saves**: before loading another game, the save of the previous one goes back to `SAVE/<game>.srm`; the `.srm` of
-  the new one is restored. It uses the same record as the stock system, so saves stay valid if you go back to it.
-- **Favourites and recents**, kept in the cartridge and opened from the quick menu.
-- **8 themes**, Portuguese / English, settings kept in the cartridge (FRAM).
-- **Intro with sound**, which can be skipped (1, 2 or START) or turned off.
+  is written to the cartridge, and the ones you turn on are remembered per game. Action Replay codes change RAM and
+  a flash cartridge cannot apply them.
+- **Saves**: before loading another game, the save of the previous one goes back to `SAVE/<game>.srm`, and only the
+  sectors that changed are written (most loads write nothing); the `.srm` of the new one is restored. It uses the
+  same record as the stock system, so saves stay valid if you go back to it.
+- **22 favourites and 8 recents**, kept in the cartridge and opened from the quick menu.
+- **8 themes plus your own**: write up to 8 more in `GEARMENU/themes.txt` (see below). Portuguese / English.
+  Settings are kept in the cartridge (FRAM).
+- **Intro with sound**, which can be skipped (1, 2 or START) or turned off, and **menu sounds** (also optional).
 - **Checked loading**: games up to 1 MB, progress bar, and a checksum pass after writing. If it fails the game does
   not start (`ERRO 37`).
 - Folder browser with long names, alphabetical order (folders first), up to 512 entries per folder.
 - **Demo mode**: on a plain emulator (no cartridge) it shows a sample tree, so you can look at screens and themes.
 
-<p align="center"><img src="docs/temas.png" alt="The 8 themes"></p>
+<p align="center"><img src="docs/telas.png" alt="Boot logo, game list with cover, game screen and loading screen"></p>
 
-<p align="center"><img src="docs/abertura.png" alt="Intro, demo mode and quick menu, running in Gearsystem"></p>
+<p align="center"><img src="docs/temas.png" alt="The 8 built-in themes"></p>
 
 ## Install
 
@@ -48,8 +54,9 @@ It does not replace the system stored in the cartridge; power off and on and the
 2. Optional, for covers, game info, cheats and saves: with the card mounted, run
    `python3 tools/cartao.py /Volumes/YOURCARD` (needs `pillow`). It identifies each ROM by CRC32 in the No-Intro lists
    of [libretro-database](https://github.com/libretro/libretro-database), downloads the art from
-   [libretro-thumbnails](https://github.com/libretro-thumbnails), builds the packs in `GEARMENU/` and creates the
-   missing `SAVE/<game>.srm` files. No ROM leaves your computer.
+   [libretro-thumbnails](https://github.com/libretro-thumbnails), builds the packs in `GEARMENU/`, creates the
+   missing `SAVE/<game>.srm` files and puts the game folders in alphabetical order on the card (it only moves
+   directory entries, no data is copied; `--sem-ordenar` skips it). No ROM leaves your computer.
 3. Eject the card, put it in the cartridge and open `gearmenu.gg` from the stock menu.
 
 ## Controls
@@ -58,10 +65,31 @@ It does not replace the system stored in the cartridge; power off and on and the
 |---|---|---|
 | Up / Down | move | |
 | Left / Right | page | |
+| 2 + Left / Right | previous / next letter | |
 | 1 | open the folder or the game | play |
-| 2 | back one folder | back |
-| START | quick menu (theme, language, intro, recents, favourites, store save, card, about) | toggle favourite |
+| 2 | back one folder (on release) | back |
+| START | quick menu (theme, language, intro, recents, favourites, store save, card, about, sound) | toggle favourite |
 | Down | | cheats of the game (1 turns on/off) |
+
+## Your own themes
+
+The first run of `tools/cartao.py` leaves a commented template at `GEARMENU/themes.txt` on the card. Each `[section]`
+is a theme (up to 8, name up to 11 letters) with 8 colours in `#RRGGBB`:
+
+```ini
+[Sunset]
+fundo          = #201040
+texto          = #FFEEDD
+apagado        = #8070A0
+destaque       = #FF8800
+barra          = #FF8800
+barra_texto    = #201040
+barra_apagado  = #904020
+barra_destaque = #FFFFFF
+```
+
+`fundo` is the background, `texto` the text, `apagado` the dimmed text, `destaque` the highlight; `barra*` are the same four
+for the bars. Run `tools/cartao.py` again and the new themes show up after the built-in ones in the quick menu.
 
 ## Build and test
 
@@ -76,20 +104,28 @@ make card       # prepares the card mounted at /Volumes/GAMEGEAR: firmware, miss
 
 - `tools/sim.py`: simulator of the console with the cartridge (game flash, system flash, FRAM, SD over SPI, VDP, PSG).
   It also flags VDP writes that are too fast for the real chip.
-- `tools/mkfixture.py`: test cards with **no commercial ROM**: the "games" are fixed pseudo-random bytes, the covers
-  are drawn by the script and the cheats come from those bytes.
+- `tools/mkfixture.py` + `tools/fatimg.py`: test cards with **no commercial ROM**: the "games" are fixed pseudo-random
+  bytes, the covers are drawn by the script and the cheats come from those bytes. The card images are FAT32, written in
+  pure Python with the geometry of a real card and the directory order the test asks for.
 - `tools/test_load.py`: game loading. The flash must equal the file read from the card by an independent FAT reader,
   and the erased sectors, the exact sequence of flash commands, the FRAM record and the launch registers must equal
   the recorded reference of the version that works on the real cartridge.
-- `tools/test_save.py`: save goes back to the right `.srm` and only those sectors of the card change; restore;
+- `tools/test_save.py`: save goes back to the right `.srm` and only the sectors that changed are written; restore;
   a flash bit that does not program is caught by the checksum.
+- `tools/test_ui.py`: menu sounds, letter jump, 22 favourites (and migration from the old layout), remembered cheats,
+  a theme from the card, the About screen.
+- `tools/test_sort.py`: a folder of 400 games shuffled and in order (listing time and order); on macOS it also mounts
+  a shuffled image and checks that the card tool leaves the FAT entries in order.
 - `tools/test_extras.py`, `tools/test_cheats.py`: covers, favourites, recents; a cheat is turned on and the flash is
   compared with the ROM patched by an oracle in Python.
 - `tools/test_os.py`, `tools/test_install.py`: the system-image variant (see below).
-- `tools/shots.py`, `tools/logo.py`: the screenshots and the logo of this page, straight from the simulator and from the
-  same drawing the firmware uses.
+- `tools/shots.py`, `tools/logo.py`: the screenshots, the demo GIF and the logo of this page, straight from the simulator
+  and from the same drawing the firmware uses.
 - `tools/gearsys.py`: drives [Gearsystem](https://github.com/drhelius/Gearsystem) through its MCP server, to check the
   screens on a real emulator.
+
+CI builds and tests on Linux with the same SDCC; the release ROM is built on macOS because the voice of the
+synthesised intro comes from the system speech synthesiser.
 
 Some checks only run when you have the files at hand (they are never in this repository): the intro recorded from
 your own ROM (`SONIC_ROM`), and the install path through the stock updater (`ref/os-v9.mso`, `ref/os-v8.mso`).

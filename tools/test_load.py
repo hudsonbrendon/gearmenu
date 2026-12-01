@@ -11,7 +11,7 @@ import sim
 from test_save import Fat
 
 def run(rom, img, keys, frames, prefill=None):
-    work = img + '.run'; subprocess.run(['cp', '-c', img, work], check=True)   # clone APFS: não ocupa espaço
+    work = img + '.run'; sim.clone(img, work)   # clone APFS: não ocupa espaço
     s = sim.Sim(open(rom, 'rb').read(), work)
     if prefill: prefill(s)
     keys = dict(keys)
@@ -29,7 +29,7 @@ def summary(s):
                 launch=s.__dict__.get('launch'), fatal=list(s.fatal))
 
 SCEN = {   # teclas: (MGR, Gear Menu)
-    'gg':  ({200: '1', 204: '', 330: '1', 334: '', 480: '1', 484: ''},
+    'gg':  ({200: '1', 204: '', 300: 'D', 304: '', 320: 'D', 324: '', 360: '1', 364: '', 510: '1', 514: ''},
             {230: '1', 234: '', 330: 'D', 334: '', 345: 'D', 349: '', 400: '1', 404: '', 460: '1', 464: ''}),
     'sms': ({200: 'D', 204: '', 260: '1', 264: '', 390: '1', 394: '', 540: '1', 544: ''},
             {230: 'D', 234: '', 250: '1', 254: '', 400: '1', 404: '', 460: '1', 464: ''}),

@@ -3,11 +3,13 @@
 #include "fs.h"
 #include "ui.h"
 
-#define VERSION "0.2"
+#define VERSION "0.3"
 #define ROWS 14
 #define T(i) S[lang][i]
 
 static u8 theme, lang, intro;
+static u8 cth[44], n_custom, mounted;           /* tema do cartão em uso: nome (12) + 16 cores */
+static u8 hold2;                                /* botão 2: 1 = apertado, 2 = já serviu de atalho (2 + lado = letra) */
 static u16 cur, top;
 static u16 curs[FS_DEPTH], tops[FS_DEPTH];
 static char cache[ROWS][20];
@@ -56,17 +58,25 @@ static void cfg_load(void) {
     fs_fram(FRAM_P1, 0xB800, (u16)cfg, 8);
     for (i = 0; i < 7; i++) x ^= cfg[i];
     if (cfg[0] != 'G' || cfg[1] != 'M' || cfg[7] != x) return;
-    if (cfg[3] < N_THEMES) theme = cfg[3];
-    lang = cfg[4] & 1; intro = cfg[5] & 1;
+    if (cfg[3] < N_THEMES + 8) theme = cfg[3];  /* os do cartão são conferidos depois de montar */
+    lang = cfg[4] & 1; intro = cfg[5] & 1; snd_on = !(cfg[6] & 1);
 }
 
 static void cfg_save(void) {
     u8 i, x = 0xA5;
-    cfg[0] = 'G'; cfg[1] = 'M'; cfg[2] = 1; cfg[3] = theme; cfg[4] = lang; cfg[5] = intro; cfg[6] = 0;
+    cfg[0] = 'G'; cfg[1] = 'M'; cfg[2] = 1; cfg[3] = theme; cfg[4] = lang; cfg[5] = intro; cfg[6] = !snd_on;
     for (i = 0; i < 7; i++) x ^= cfg[i];
     cfg[7] = x;
     fs_fram(FRAM_P1, (u16)cfg, 0xB800, 8);
 }
+
+/* paleta e nome do tema atual: os 8 do firmware ou um do cartão (GEARMENU/themes.gmc), que só existe depois de montar */
+static const u16 *theme_pal(void) {
+    if (theme < N_THEMES) return themes[theme];
+    if (mounted && fs_theme_load(theme - N_THEMES, cth)) return (const u16 *)(cth + 12);
+    return themes[0];
+}
+static const char *theme_name(void) { return theme < N_THEMES ? theme_names[theme] : (const char *)cth; }
 
 /* ------------------------------------------------------------------ navegador */
 static void bars(void) {
@@ -150,14 +160,9 @@ static void redraw(void) {
     if (covers_on) cv_timer = 8;                /* a capa entra quando o cursor para um instante */
 }
 
-static void move(int d) {
-    u16 old = cur, oldtop = top, n;
+static void go(u16 n) {                         /* leva o cursor ao item n */
+    u16 old = cur, oldtop = top;
     u8 r, j;
-    if (!fs_n) return;
-    if (d == 1) n = cur + 1 < fs_n ? cur + 1 : 0;
-    else if (d == -1) n = cur ? cur - 1 : fs_n - 1;
-    else if (d > 0) n = cur + ROWS < fs_n ? cur + ROWS : fs_n - 1;
-    else n = cur >= ROWS ? cur - ROWS : 0;
     if (n == cur) return;
     cur = n;
     if (cur < top) top = cur;
@@ -176,6 +181,33 @@ static void move(int d) {
     if (covers_on) cv_timer = 8;
 }
 
+static void move(int d) {
+    u16 n;
+    if (!fs_n) return;
+    if (d == 1) n = cur + 1 < fs_n ? cur + 1 : 0;
+    else if (d == -1) n = cur ? cur - 1 : fs_n - 1;
+    else if (d > 0) n = cur + ROWS < fs_n ? cur + ROWS : fs_n - 1;
+    else n = cur >= ROWS ? cur - ROWS : 0;
+    go(n);
+}
+
+static void letter(u8 fwd) {                    /* 2 + direita: 1º item da próxima letra; 2 + esquerda: volta uma letra */
+    u16 n = cur;
+    u8 c;
+    if (!fs_n) return;
+    c = fs_initial(cur);
+    if (fwd) { while (n < fs_n && fs_initial(n) == c) n++; if (n == fs_n) n = 0; }
+    else {
+        while (n && fs_initial(n - 1) == c) n--;
+        if (n == cur) {                         /* já estava no 1º da letra: vai para o 1º da anterior */
+            if (!n) n = fs_n;
+            c = fs_initial(--n);
+            while (n && fs_initial(n - 1) == c) n--;
+        }
+    }
+    go(n);
+}
+
 /* ------------------------------------------------------------------ jogo: tela, capa e carga */
 static void message(u8 y, u8 id) { center(y, T(id), 0); }
 
@@ -186,7 +218,7 @@ static void name_line(u8 y, u8 attr) {          /* nome do jogo numa linha: cent
 
 static void launch(void) {
     u8 e, c, by;
-    pal_set(themes[theme]);
+    pal_set(theme_pal());
     cls();
     fill(0, 0, 20, A_BAR); center(0, T(S_LOADING), A_BAR);
     center(17, T(S_NOPOWER), A_BAR);            /* vale do começo ao fim: o save do jogo anterior também está sendo gravado */
@@ -212,10 +244,11 @@ static void launch(void) {
     fs_recent_push();
     IO_BAR = vdp_cell(1, by);
     IO_ERRAD = vdp_cell(6, by + 1);             /* "ERRO xx" entre a barra e a mensagem */
+    beep_off();
     drv_call(DRV_LOAD);                         /* apaga a flash de jogo (este menu) e não volta */
 }
 
-static void cheats_screen(void) {               /* liga/desliga os cheats do jogo escolhido (valem só para a próxima carga) */
+static void cheats_screen(void) {               /* liga/desliga os cheats do jogo escolhido (ficam lembrados na fita) */
     u8 n, sel = 0, i, k;
     const char *c;
     for (;;) {
@@ -261,6 +294,7 @@ static void game_screen(void) {                 /* para o jogo escolhido com fs_
         for (k = 0; k < 24 && g[k]; k++) pub[k] = g[k];
         pub[k] = 0;
     }
+    fs_cheat_recall();
     nch = fs_cheats();
     for (;;) {
         cls();
@@ -294,25 +328,30 @@ static void game_screen(void) {                 /* para o jogo escolhido com fs_
         if (k & K_1) { launch(); return; }
         if (k & K_2) return;
         cheats_screen();
+        fs_cheat_store();
     }
 }
 
-static void list_screen(u8 base, u8 title) {    /* recentes (base 0) ou favoritos (base 8) */
-    u8 valid[8], n, sel = 0, i, k;
+static void list_screen(u8 base, u8 count, u8 title) {      /* recentes (0, 8) ou favoritos (8, 22) */
+    static u8 valid[FS_SLOTS - 8];
+    u8 n, sel = 0, ltop = 0, i, k, a;
     for (;;) {
         cls();
         fill(0, 0, 20, A_BAR); center(0, T(title), A_BAR);
         fill(0, 17, 20, A_BAR); txt(0, 17, T(S_LISTHINT), A_BAR);
         n = 0;
-        for (i = 0; i < 8; i++) if (fs_slot_name(base + i, tmp, 60)) {
-            strip_ext(tmp);
-            valid[n] = base + i;
-            fill(0, 2 + n, 20, n == sel ? A_BAR : 0);
-            txtn(1, 2 + n, tmp, 19, n == sel ? A_BAR : 0);
-            n++;
-        }
+        for (i = 0; i < count; i++) if (fs_slot_name(base + i, tmp, 1)) valid[n++] = base + i;
         if (!n) center(8, T(S_NONE), A_DIM);
         if (sel >= n) sel = 0;
+        if (sel < ltop) ltop = sel;
+        else if (sel >= ltop + ROWS) ltop = sel - ROWS + 1;
+        for (i = 0; i < ROWS && ltop + i < n; i++) {
+            a = ltop + i == sel ? A_BAR : 0;
+            fs_slot_name(valid[ltop + i], tmp, 60);
+            strip_ext(tmp);
+            fill(0, 2 + i, 20, a);
+            txtn(1, 2 + i, tmp, 19, a);
+        }
         for (;;) {
             wait();
             k = keys_new();
@@ -322,21 +361,20 @@ static void list_screen(u8 base, u8 title) {    /* recentes (base 0) ou favorito
         if (!n) continue;
         if (k & K_UP) sel = sel ? sel - 1 : n - 1;
         else if (k & K_DOWN) sel = sel + 1 < n ? sel + 1 : 0;
-        else if (fs_pick_slot(valid[sel])) { center(14, T(S_NOTFOUND), A_ACC); wait_key(K_1 | K_2); }
+        else if (fs_pick_slot(valid[sel])) { center(16, T(S_NOTFOUND), A_ACC); wait_key(K_1 | K_2); }
         else game_screen();
     }
 }
 
 /* ------------------------------------------------------------------ menu rápido */
-#define M_ROWS 8
+#define M_ROWS 9
 
 static void about(void) {
-    u8 x;
     cls();
-    for (x = 0; x < 10; x++) { tile(5 + x, 3, T_LOGO + x, 0); tile(5 + x, 4, T_LOGO + 10 + x, 0); }
-    center(6, "v" VERSION, A_DIM);
-    message(8, S_AB1); message(9, S_AB2);
-    center(12, T(S_AB3), A_ACC);
+    logo_draw(1);                               /* nas cores do tema (texto e apagado) */
+    center(11, "v" VERSION, A_DIM);
+    message(12, S_AB1); message(13, S_AB2);
+    center(15, T(S_AB3), A_ACC);
     center(17, T(S_BACK), A_BAR);
     wait_key(K_2 | K_1);
 }
@@ -348,14 +386,15 @@ static void menu_row(u8 r, u8 sel) {
     fill(0, y, 20, attr);
 #ifdef OSMODE
     txt(1, y, r == 2 ? T(S_RESUME) : T(S_THEME + r), attr);     /* como sistema: no lugar da abertura, o jogo já gravado */
-    if (r == 0) v = theme_names[theme];
+    if (r == 0) v = theme_name();
     else if (r == 1) v = T(S_LANGNAME);
 #else
     txt(1, y, T(S_THEME + r), attr);
-    if (r == 0) v = theme_names[theme];
+    if (r == 0) v = theme_name();
     else if (r == 1) v = T(S_LANGNAME);
     else if (r == 2) v = T(intro ? S_YES : S_NO);
 #endif
+    else if (r == 8) v = T(snd_on ? S_YES : S_NO);
     else if (r == 6 && !demo) {
         p = tmp; *p++ = 'F'; *p++ = 'A'; *p++ = 'T'; *p++ = '3'; *p++ = '2'; *p++ = ' ';
         p = num(fs_info(1) >> 1, p); *p++ = 'K'; *p = 0;
@@ -387,20 +426,23 @@ static void quick_menu(void) {
         }
         if (k & (K_LEFT | K_RIGHT | K_1)) {
             if (sel == 0) {
-                theme = (k & K_LEFT) ? (theme ? theme - 1 : N_THEMES - 1) : (theme + 1 < N_THEMES ? theme + 1 : 0);
-                pal_set(themes[theme]); dirty = 1;
+                r = N_THEMES + n_custom;
+                theme = (k & K_LEFT) ? (theme ? theme - 1 : r - 1) : (theme + 1 < r ? theme + 1 : 0);
+                pal_set(theme_pal()); dirty = 1;
             } else if (sel == 1) { lang ^= 1; dirty = 1; menu_draw(sel); }
 #ifdef OSMODE
-            else if (sel == 2) { if (k & K_1) { fs_resume(); center(14, T(S_NOGAME), A_ACC); } }
+            else if (sel == 2) { if (k & K_1) { beep_off(); fs_resume(); center(14, T(S_NOGAME), A_ACC); } }
 #else
             else if (sel == 2) { intro ^= 1; dirty = 1; }
 #endif
-            else if ((sel == 3 || sel == 4) && (k & K_1)) { list_screen(sel == 3 ? 0 : 8, sel == 3 ? S_RECENT : S_FAV); menu_draw(sel); }
+            else if (sel == 3 && (k & K_1)) { list_screen(0, 8, S_RECENT); menu_draw(sel); }
+            else if (sel == 4 && (k & K_1)) { list_screen(8, FS_SLOTS - 8, S_FAV); menu_draw(sel); }
             else if (sel == 5 && (k & K_1)) {
                 center(14, T(S_SAVING), A_DIM);
                 r = fs_save_backup();
                 center(14, T(r == 0 ? S_STORED : r == 3 ? S_STOREFAIL : S_NOSAVE), A_ACC);
             } else if (sel == 7 && (k & K_1)) { about(); menu_draw(sel); }
+            else if (sel == 8) { snd_on ^= 1; dirty = 1; }
             menu_row(sel, sel);
         }
         if (k & (K_2 | K_START)) break;
@@ -417,7 +459,7 @@ static void splash(void) {
     center(14, "v" VERSION, A_DIM);
     for (f = 0; f < 90 && !keys(); f++) wait();
     cls();
-    pal_set(themes[theme]);
+    pal_set(theme_pal());
 }
 
 void main(void) {
@@ -428,6 +470,7 @@ void main(void) {
     demo = IO_PROBE0 == PROBE0 && IO_PROBE1 == PROBE1;
     fs_record_init();
     fs_lists_init();
+    fs_cheat_init();
     cfg_load();
 #ifndef OSMODE
     if (intro) intro_play();                    /* a abertura só existe na versão que roda como jogo */
@@ -445,6 +488,10 @@ void main(void) {
         center(11, T(S_RETRY), A_DIM);
         wait_key(K_1);
     }
+    mounted = 1;
+    n_custom = fs_themes();
+    if (theme >= N_THEMES + n_custom) theme = 0;
+    if (theme >= N_THEMES) pal_set(theme_pal());
     covers_on = fs_has_covers();
     lw = covers_on ? 11 : 19;
     fs_list();
@@ -455,6 +502,13 @@ void main(void) {
         k = keys_new();
         marquee();
         if (cv_timer && !--cv_timer) cover_update();
+        if (k & K_2) hold2 = 1;
+        if (hold2) {                            /* 2 sozinho volta uma pasta ao soltar; 2 + lado pula de letra */
+            if (k & (K_LEFT | K_RIGHT)) { letter(k & K_RIGHT); hold2 = 2; continue; }
+            if (keys() & K_2) continue;
+            k = hold2 == 1 ? K_2 : 0;
+            hold2 = 0;
+        }
         if (k & K_DOWN) move(1);
         else if (k & K_UP) move(-1);
         else if (k & K_RIGHT) move(ROWS);

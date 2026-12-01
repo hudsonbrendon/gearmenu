@@ -12,6 +12,8 @@ GAMES = [('Game Gear/Aladdin (USA, Europe).gg', 512), ('Game Gear/Columns (USA, 
          ('Master System/Alex Kidd in Miracle World (UE) (V1.1) [!].sms', 128),
          ('SG 1000/Choplifter (SG-1000) [!].sg', 32), ('SG 1000/Sega Galaga (SG-1000) [!].sg', 16)]
 
+THEME = '[Teste]\n' + '\n'.join('%s = #%s' % kv for kv in zip(cartao.THEME_KEYS, ('201040', 'FFEEDD', '8070A0', 'FF8800', 'FF8800', '201040', '904020', 'FFFFFF')))
+
 def rom(name, kb): return b'\xf3\x18\xfe' + random.Random(name).randbytes(kb * 1024 - 3)     # di / jr $: "jogo" que só fica parado
 
 def cover(name):
@@ -37,7 +39,9 @@ if __name__ == '__main__':
         infos[h] = cartao.info_record({'releaseyear': str(1990 + n), 'genre': 'Platform', 'developer': 'Fixture Dev',
                                        'publisher': 'Fixture Soft', 'maxusers': str(1 + n % 2)}, p.stem)
         if n in (1, 2): chts[h] = cartao.cheat_record(cheats(data))
-    if packs: cartao.write_packs(out / 'GEARMENU', recs, chts, infos)
+    if packs:
+        cartao.write_packs(out / 'GEARMENU', recs, chts, infos)
+        (out / 'GEARMENU' / 'themes.gmc').write_bytes(cartao.themes_pack(THEME))
     for extra in sys.argv[2:]:
         if extra != '--packs': shutil.copy(extra, out / Path(extra).name)
     print('%s: %d jogos de teste%s' % (out, len(GAMES), ', com pacotes' if packs else ''))

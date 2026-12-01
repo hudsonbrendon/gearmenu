@@ -25,11 +25,12 @@
 #define T_SG (T_GFX + 5)
 #define T_UP (T_GFX + 6)
 #define T_DOWN (T_GFX + 7)
-#define T_LOGO (T_GFX + 8)      /* logotipo pequeno: 10 x 2 tiles */
-#define T_BIG 320                /* logotipo grande da partida: usa os tiles das capas, que só entram depois */
+#define T_BIG 320                /* logotipo: usa os tiles das capas (a capa é recarregada quando a lista volta) */
 
 extern volatile u8 frame;
 extern volatile u8 key_acc;
+extern u8 snd_on;                               /* bipes do menu ligados */
+void beep_off(void);                            /* cala já (antes de entregar o console a um jogo) */
 
 void vdp_init(void);
 void vdp_on(void);

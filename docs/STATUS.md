@@ -46,6 +46,15 @@ por ele em duas versões. A área de sistema nunca é selecionada pela versão "
 - Botões amostrados na interrupção de quadro (`key_acc`): toque não se perde enquanto o menu lê o cartão.
 - Abertura gravada do Sonic (`tools/intro_sonic.py`, via `local.mk`): quadros idênticos aos do jogo, áudio com correlação 0,9997.
 
+## Versão 0.3 (01/12/2026)
+- Save só regrava os setores que mudaram (a maioria das cargas não grava nada no cartão).
+- `tools/cartao.py` regrava as pastas de jogos em ordem alfabética no cartão: pasta de 400 jogos abre ~10x mais depressa
+  (98 quadros contra 1033 no simulador) e em ordem de verdade. 2 + esquerda/direita pula de letra; 2 sozinho volta ao soltar.
+- Temas do usuário (`GEARMENU/themes.txt` -> `themes.gmc`), som no menu (PSG, canal 0, calado pela interrupção), 22 favoritos
+  (atalhos 16-29 em 0xB900), cheats lembrados por jogo (0xB810), logotipo grande também no Sobre.
+- Imagens de teste em Python puro (`tools/fatimg.py`, conferidas com `fsck_msdos` e montando no macOS); CI em Linux.
+- Não rodou na fita ainda.
+
 ## De fora, de propósito
 - **Instalação fixa** (trocar o sistema nos bancos 04-05): risco de inutilizar a fita; só com pedido explícito.
 - Criar arquivos no cartão pelo console (o firmware não mexe na FAT; quem cria `.srm` é `tools/cartao.py`).

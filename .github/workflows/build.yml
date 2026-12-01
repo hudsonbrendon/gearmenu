@@ -10,10 +10,48 @@ on:
 permissions:
   contents: read
 
+env:
+  SDCC_URL: https://downloads.sourceforge.net/project/sdcc/sdcc-linux-amd64/4.6.0/sdcc-4.6.0-amd64-unknown-linux2.5.tar.bz2
+  SDCC_SHA256: f6b929c62ed3082a26087885e0f1f9bf41878602ef1f57e40b11b4a01bf4f366
+
 jobs:
-  build:
-    # macOS: tools/mkimg.sh formats the test cards with hdiutil/newfs_msdos, and the intro voice comes from `say`
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - name: SDCC 4.6.0 (cached)
+        id: sdcc
+        uses: actions/cache@v4
+        with:
+          path: ~/sdcc-4.6.0
+          key: sdcc-4.6.0-linux-amd64
+      - name: SDCC 4.6.0 (download)
+        if: steps.sdcc.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL --retry 5 -o sdcc.tar.bz2 "$SDCC_URL"
+          echo "$SDCC_SHA256  sdcc.tar.bz2" | sha256sum -c
+          tar -xjf sdcc.tar.bz2 -C ~
+      - name: Tools
+        run: |
+          echo "$HOME/sdcc-4.6.0/bin" >> "$GITHUB_PATH"
+          python3 -m pip install pillow numpy z80
+      - name: Build (game ROM + system image)
+        run: |
+          sdcc --version | head -1
+          make all mso
+      - name: Test (simulator)
+        run: make test
+
+  # The release ROM is built on macOS: the intro voice comes from the system speech synthesiser (`say`).
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
     runs-on: macos-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -23,33 +61,12 @@ jobs:
         run: |
           brew install sdcc
           python3 -m pip install pillow numpy z80
-          sdcc --version | head -1
-      - name: Build (game ROM + system image)
-        run: make all mso
-      - name: Test (simulator)
-        run: make test
-      - name: Package
-        run: |
-          mkdir dist
-          cp build/gearmenu.gg dist/
-          cd dist && shasum -a 256 gearmenu.gg > SHA256SUMS
-      - uses: actions/upload-artifact@v4
-        with:
-          name: gearmenu
-          path: dist/
-
-  release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: gearmenu
-          path: dist
+      - name: Build and test
+        run: make all mso test
       - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "Gear Menu $GITHUB_REF_NAME" --generate-notes
+        run: |
+          mkdir dist && cp build/gearmenu.gg dist/
+          (cd dist && shasum -a 256 gearmenu.gg > SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" dist/* --title "Gear Menu $GITHUB_REF_NAME" --generate-notes

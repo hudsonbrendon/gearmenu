@@ -19,7 +19,7 @@ def osrows(s):
 if __name__ == '__main__':
     v9 = open(sys.argv[1], 'rb').read(); img = sys.argv[3]; work = img + '.run'
     alvo = sys.argv[4] if len(sys.argv) > 4 else 'GEARMENU.MSO'; volta = alvo != 'GEARMENU.MSO'
-    subprocess.run(['cp', '-c', img, work], check=True)
+    sim.clone(img, work)
     from test_save import Fat
     fat = Fat(work); c, size = fat.find(alvo); mso = b''.join(fat.sec(l) for l in fat.lbas(c, 64))      # o que está no cartão
     if mso != open(sys.argv[2], 'rb').read(): print('aviso: o .mso da imagem de teste não é o build atual (refaça build/inst.img)')
