@@ -2,7 +2,10 @@
 CC      = sdcc
 AS      = sdasz80
 CFLAGS  = -mz80 --opt-code-size --std-c11 -Isrc
-LDFLAGS = -mz80 --no-std-crt0 --code-loc 0x0100 --data-loc 0xca00
+LDFLAGS = -mz80 --no-std-crt0 --code-loc 0x0100 --data-loc 0xca00 -Wl-b_BANK7=0x8000
+# textos, temas, fonte, logotipo e música: página 7 do ROM, vista no slot 2 depois da abertura (src/main.c)
+BANK7   = build/themes.rel build/music.rel build/assets.rel
+$(BANK7): CFLAGS += --constseg BANK7
 SRC     = $(filter-out src/hello.c,$(wildcard src/*.c))
 OBJ     = build/crt0.rel $(patsubst src/%.c,build/%.rel,$(SRC)) build/assets.rel build/drvglue.rel
 # Python com pillow, numpy e z80. Caminhos desta máquina (outro Python, ROMs de referência) vão em local.mk.
@@ -85,6 +88,7 @@ test: build/gearmenu.gg build/gearmenu.mso build/test.img build/card.img
 	$(PY) tools/test_extras.py build/gearmenu.gg build/card.img
 	$(PY) tools/test_cheats.py build/gearmenu.gg build/card.img
 	$(PY) tools/test_ui.py build/gearmenu.gg build/card.img
+	$(PY) tools/test_features.py build/gearmenu.gg build/card.img
 	$(PY) tools/test_sort.py build/gearmenu.gg build/sorttest
 	$(PY) tools/test_os.py build/gearmenu.mso build/card.img
 	@if [ -n "$(SONIC_ROM)" ] && [ -e "$(SONIC_ROM)" ]; then $(PY) tools/test_intro.py build/gearmenu.gg "$(SONIC_ROM)" | tail -4; \
@@ -95,6 +99,13 @@ test-install: build/gearmenu.mso build/inst.img
 	$(PY) tools/test_install.py ref/os-v9.mso build/gearmenu.mso build/inst.img
 	$(PY) tools/test_install.py ref/os-v8.mso build/gearmenu.mso build/inst.img
 	$(PY) tools/test_install.py ref/os-v8.mso ref/os-v9.mso build/inst.img OS-V9.MSO
+
+# atualização automática do cartão no macOS: ao plugar, guarda os saves com histórico, roda o cartao.py e ejeta
+card-auto-on: build/gearmenu.gg
+	$(PY) tools/cartao_auto.py on $(BACKUP)
+
+card-auto-off:
+	$(PY) tools/cartao_auto.py off
 
 hello: build/crt0.rel
 	$(CC) $(CFLAGS) -c -o build/hello.rel src/hello.c
@@ -136,6 +147,6 @@ build/gearmenu.mso: build/os/gearmenu.ihx tools/mkmso.py
 
 mso: build/gearmenu.mso
 
-.PHONY: all card test test-install hello mso clean
+.PHONY: all card card-auto-on card-auto-off test test-install hello mso clean
 clean:
 	rm -rf build

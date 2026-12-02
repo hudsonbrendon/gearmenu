@@ -2,6 +2,12 @@
 #ifndef HW_H
 #define HW_H
 
+/* FULL: versão que roda como jogo (128 KB). A de sistema (gearmenu.mso, 32 KB) fica sem música, fotos, coleções e
+   cópias de save, que não cabem. */
+#ifndef OSMODE
+#define FULL 1
+#endif
+
 typedef unsigned char u8;
 typedef unsigned int u16;
 typedef unsigned long u32;
@@ -37,6 +43,7 @@ __sfr __at 0x7F PSG_PORT;
 #define IO_NCHT   (*(u8 *)0xC024)
 #define IO_CHT    (*(u16 *)0xC025)
 
+/* 0xC027-0xC03F: variáveis do driver. 0xC040-0xC0FF: buffers do menu (main.c, fs.c), fora da faixa da pilha */
 #define DRV_BASE   0xC100
 #define DRV_PROBE  0
 #define DRV_SDINIT 1

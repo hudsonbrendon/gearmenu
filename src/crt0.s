@@ -3,6 +3,7 @@
         .globl  _main
         .globl  _frame
         .globl  _key_acc
+        .globl  _music_tick
 
         .area   _HEADER (ABS)
         .org    0x0000
@@ -61,7 +62,14 @@ irq:    push    af
         jr      nz, 2$
         ld      a, #0x9f
         out     (0x7f), a
-2$:     pop     hl
+2$:     push    bc                      ; música de fundo (C): guarda o que a função pode mexer
+        push    de
+        push    iy
+        call    _music_tick
+        pop     iy
+        pop     de
+        pop     bc
+        pop     hl
         pop     af
         ei
         reti

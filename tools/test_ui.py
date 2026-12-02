@@ -39,12 +39,15 @@ if __name__ == '__main__':
     s = boot(pre=old); fr(200)
     p1 = s.sram[1]
     check(1, 'migração dos favoritos antigos', bytes(p1[0x3000:0x3004]) == b'GML2' and not any(p1[0x3900:0x3900 + 14 * 126])
-          and bytes(p1[0x3008 + 8 * 126 + 4:0x3008 + 8 * 126 + 11]) == b'Shinobi' and bytes(p1[0x3808:0x380C]) == b'GMK1' and not any(p1[0x3810:0x3900]))
+          and bytes(p1[0x3008 + 8 * 126 + 4:0x3008 + 8 * 126 + 11]) == b'Shinobi' and bytes(p1[0x3808:0x380C]) == b'GMK2' and not any(p1[0x3810:0x3900])
+          and bytes(p1[0x0FFC:0x1000]) == b'GMP1' and not any(p1[0x1000:0x1C00]))
 
     # ---- som: bipe ao mover, cala sozinho
     n0 = len(s.psg); tap('1'); fr(90); n1 = len(s.psg); tap('D'); fr(20)
-    tone = [v for _, v in s.psg[n1:]]
-    check(2, 'som do menu', n1 > n0 and 0x94 in tone and tone[-1] == 0x9F, [hex(v) for v in tone])
+    ch0 = [v for _, v in s.psg[n1:] if v & 0x80 and not v & 0x60]   # só o canal 0 (bipe); a música usa o 1 e o 2
+    music = [v for _, v in s.psg if v & 0xF0 in (0xA0, 0xC0)]
+    check(2, 'som do menu (bipe no canal 0, música nos canais 1 e 2)', n1 > n0 and 0x94 in ch0 and ch0[-1] == 0x9F and music,
+          [hex(v) for v in ch0])
 
     # ---- pulo por letra: Aladdin, Columns, Hook, Shinobi, Sonic
     seq = []
@@ -64,19 +67,19 @@ if __name__ == '__main__':
             s.sram[1][a:a + 126] = rec.ljust(126, b'\0')
     s = boot(pre=favs); fr(200); tap('S'); fr(30); tap('D', 4); tap('1'); fr(60)
     first = scr(); tap('U'); fr(60); last = s.text(base=0)[15].strip(); tap('1'); fr(80)
-    check(5, '22 favoritos com rolagem', 'Favoritos' in first and 'Hook' not in first and last == 'Hook (USA)' and 'Hook (USA)' in scr() and '* Favorito' in scr(), last)
+    check(5, '22 favoritos com rolagem', 'Favoritos' in first and 'Hook' not in first and last == 'Hook' and '/ (USA)' in scr() and '* Favorito' in scr(), last)
     tap('S'); fr(40); tap('2'); fr(60)                              # desmarca o 22º e volta à lista
     check(6, 'desmarcar tira da lista', s.sram[1][0x3900 + 13 * 126 + 4] == 0)
 
     # ---- cheats lembrados (Columns é o 2º jogo da pasta e tem cheats)
     s = boot(); fr(200); tap('1'); fr(90); tap('D'); fr(30); tap('1'); fr(60); tap('D'); fr(40); tap('1'); fr(20); tap('2'); fr(60)
     h = name_hash('Columns (USA, Europe).gg'); tab = bytes(s.sram[1][0x3810:0x3900])
-    recs = [struct.unpack_from('<IB', tab, i * 5) for i in range(48)]
+    recs = [struct.unpack_from('<IH', tab, i * 6) for i in range(40)]
     t = (h, 1) in recs
     keep = s.sram; s = boot(sram=keep); fr(200); tap('1'); fr(90); tap('D'); fr(30); tap('1'); fr(60); tap('D'); fr(40)
-    star = s.text(base=0)[2][:1] == '*'
+    star = s.text(base=0)[2].rstrip().endswith('*')
     tap('1'); fr(20); tap('2'); fr(60)
-    gone = not any(m for hh, m in (struct.unpack_from('<IB', bytes(s.sram[1][0x3810:0x3900]), i * 5) for i in range(48)))
+    gone = not any(m for hh, m in (struct.unpack_from('<IH', bytes(s.sram[1][0x3810:0x3900]), i * 6) for i in range(40)))
     check(7, 'cheats lembrados por jogo, inclusive depois de desligar', t and star and gone, (t, star, gone))
 
     # ---- tema do cartão
@@ -88,13 +91,14 @@ if __name__ == '__main__':
     check(8, 'tema do cartão (themes.gmc)', named and got == want[0:8] + want[16:24] and keep[1][0x3803] == 8 and cram(s) == got, (named, keep[1][0x3803]))
 
     # ---- Sobre com o logotipo, e som desligado pelo menu
-    tap('S'); fr(30); tap('U', 2); tap('1'); fr(30)
+    tap('S'); fr(30); tap('U'); tap('1'); fr(30)          # Sobre é o último item do menu
     nt = (s.vdp.reg[2] & 0xE) << 10
     big = sum(1 for ty in range(3, 21) for tx in range(6, 26) if (s.vdp.vram[nt + ty * 64 + tx * 2] | (s.vdp.vram[nt + ty * 64 + tx * 2 + 1] & 1) << 8) >= 320)
     check(9, 'Sobre com o logotipo', big > 60 and 'v0.' in scr(), big)
-    tap('2'); fr(30); tap('D'); tap('1'); fr(10); off = 'Som' in scr() and s.sram is keep
+    tap('2'); fr(30); tap('U', 2); tap('1'); fr(10); off = 'Som' in scr() and s.sram is keep     # Som: dois acima de Sobre
     tap('2'); fr(40); n = len(s.psg); tap('D'); tap('U'); fr(20)
-    check(10, 'som desligado pelo menu', off and len(s.psg) == n and keep[1][0x3806] == 1, (len(s.psg) - n, keep[1][0x3806]))
+    beeps = [v for _, v in s.psg[n:] if v & 0x80 and not v & 0x60]
+    check(10, 'som desligado pelo menu', off and not beeps and keep[1][0x3806] == 1, (beeps, keep[1][0x3806]))
     check(11, 'nenhuma escrita rápida demais para o vídeo real', not s.vdp_fast, s.vdp_fast[:3])
     os.remove(work)
     print('RESULTADO:', 'OK' if ok else 'FALHOU'); sys.exit(0 if ok else 1)

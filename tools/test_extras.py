@@ -23,11 +23,15 @@ if __name__ == '__main__':
     tap('1'); fr(60)
     cover = sum(1 for i in range(63 * 32) if s.vdp.vram[320 * 32 + i]) > 200          # tiles da capa preenchidos
     v = s.vdp; nt = (v.reg[2] & 0xE) << 10
-    t = 'GEARMENU' not in root.upper().replace('GEAR MENU', '') and 'Hook (USA)' in scr() and cover
+    t = 'GEARMENU' not in root.upper().replace('GEAR MENU', '') and 'Hook ' in scr() and '/ (USA)' in scr() and cover     # nome e região em linhas separadas
     print('1. pasta GEARMENU escondida, tela do jogo com capa:', 'OK' if t else 'FALHOU'); ok &= t
     tap('S'); fr(40); t = '* Favorito' in scr(); print('2. marcar favorito:', 'OK' if t else 'FALHOU'); ok &= t
+    tap('2'); fr(60); back = scr()                                  # de volta à lista: os itens ainda são os da pasta aberta
+    t = 'Aladdin' in back and 'Hook' in back and 'GMC' not in back.upper() and 'COVERS' not in back.upper()
+    print('2b. de volta à lista depois da tela do jogo, a pasta é a mesma:', 'OK' if t else 'FALHOU', back[:50]); ok &= t
+    tap('1'); fr(60)                                                 # volta à tela do Hook para o passo seguinte
     tap('2'); fr(40); tap('S'); fr(30); tap('D', 4); tap('1'); fr(40)
-    t = 'Favoritos' in scr() and 'Hook (USA)' in scr(); print('3. lista de favoritos:', 'OK' if t else 'FALHOU'); ok &= t
+    t = 'Favoritos' in scr() and 'Hook' in scr() and '(USA)' not in scr(); print('3. lista de favoritos (nome limpo):', 'OK' if t else 'FALHOU'); ok &= t
     tap('1'); fr(60); tap('1'); seen = set()
     while s.frames < 4000 and not (s.programmed and not s.regs_on and s.cfg & 0x20 and s.m.pc < 0x4000): fr(2); seen.add(scr())
     rec = bytes(s.sram[1][:0x80]).split(b'\0')[0]

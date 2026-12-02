@@ -306,7 +306,7 @@ static u8 extents(u32 clus, u16 nsect, u8 *tab, u8 maxfrag) {
 }
 
 /* procura no diretório `clus` um arquivo cujo nome longo seja `name` (sem diferenciar maiúsculas) */
-static u8 find(u32 clus, const char *name, u32 *fclus, u32 *fsize) {
+static u8 find_in(u32 clus, const char *name, u32 *fclus, u32 *fsize) {
     static char acc[100];
     u16 ord;
     u8 *e, have = 0, k, j, c, i;
@@ -339,16 +339,25 @@ static u8 find(u32 clus, const char *name, u32 *fclus, u32 *fsize) {
     return 0;
 }
 
+/* find() e save_dir() leem outro diretório com o mesmo leitor da lista: na volta, a lista precisa voltar a ler a pasta
+   aberta (senão os itens passam a sair da pasta GEARMENU, depois de abrir um pacote). */
+static u8 find(u32 clus, const char *name, u32 *fclus, u32 *fsize) {
+    u8 r = find_in(clus, name, fclus, fsize);
+    dir_open(dstack[fs_depth]);
+    return r;
+}
+
 static u8 save_dir(u32 *clus) {
     u16 ord;
-    u8 *e;
+    u8 *e, r = 0;
     dir_open(root_clus);
     for (ord = 0; ord < 0x2000; ord++) {
         e = dent(ord);
         if (!e || !e[0]) break;
-        if (e[11] != 0x0F && (e[11] & 0x10) && eq8(e, "SAVE       ")) { *clus = ent_clus(e); return 1; }
+        if (e[11] != 0x0F && (e[11] & 0x10) && eq8(e, "SAVE       ")) { *clus = ent_clus(e); r = 1; break; }
     }
-    return 0;
+    dir_open(dstack[fs_depth]);
+    return r;
 }
 
 /* "Jogo (USA).gg" -> "Jogo (USA).srm" em rec_name */
@@ -507,7 +516,7 @@ u8 fs_info(u8 what) { return what ? spc : (IO_CARD & 0x40) != 0; }
 #define SL_BASE 0xB008
 #define SL_BASE2 0xB900
 #define SL_SIZE 126
-static u8 slot[SL_SIZE];
+static u8 slot[128];                                   /* atalho (126 bytes) + nº de partidas nos mais jogados */
 
 static void slot_io(u8 i, u8 wr) {
     u16 a = i < 16 ? SL_BASE + (u16)i * SL_SIZE : SL_BASE2 + (u16)(i - 16) * SL_SIZE;
@@ -552,11 +561,9 @@ u8 fs_slot_name(u8 i, char *out, u8 max) {              /* nome do atalho i; 0 =
     return 1;
 }
 
-u8 fs_pick_slot(u8 i) {                                 /* escolhe o jogo do atalho i; 0 = achou no cartão */
+static u8 pick_slot(void) {                             /* escolhe o jogo do atalho em slot[]; 0 = achou no cartão */
     u8 n;
     fs_cheat_mask = 0;
-    if (demo) return 1;
-    slot_io(i, 0);
     if (!slot[4] || *(u32 *)slot < 2) return 1;
     g_dir = *(u32 *)slot;
     for (n = 0; n < 126 && slot[4 + n]; n++) game_name[n] = slot[4 + n];
@@ -564,6 +571,12 @@ u8 fs_pick_slot(u8 i) {                                 /* escolhe o jogo do ata
     g_type = name_type(game_name);
     if (g_type == FT_NONE || !find(g_dir, game_name, &g_clus, &g_size)) return 1;
     return 0;
+}
+
+u8 fs_pick_slot(u8 i) {                                 /* escolhe o jogo do atalho i; 0 = achou no cartão */
+    if (demo) return 1;
+    slot_io(i, 0);
+    return pick_slot();
 }
 
 void fs_recent_push(void) {                             /* o jogo escolhido vai para o topo dos recentes */
@@ -594,6 +607,70 @@ u8 fs_fav_toggle(void) {                                /* devolve 1 se passou a
     return 1;
 }
 
+#ifdef FULL
+/* ------------------------------------------------------------------ mais jogados
+   FRAM pág. 1: "GMP1" em 0x8FFC e 24 registros de 128 bytes a partir de 0x9000: atalho (126 bytes) + nº de partidas.
+   O sistema original só grava 0x8000-0x8202 desta página (conferido no simulador); o MGR-GG OS usava 0x9F80 em diante. */
+#define MP_BASE 0x9000
+#define MP_N 24
+#define MP_COUNT (*(u16 *)(slot + 126))
+
+static void mp_io(u8 i, u8 wr) {
+    u16 a = MP_BASE + ((u16)i << 7);
+    if (wr) fram(FRAM_P1, (u16)slot, a, 128);
+    else fram(FRAM_P1, a, (u16)slot, 128);
+}
+
+void fs_play_init(void) {
+    static u8 m[4];
+    u8 i;
+    if (demo) return;
+    fram(FRAM_P1, 0x8FFC, (u16)m, 4);
+    if (m[0] == 'G' && m[1] == 'M' && m[2] == 'P' && m[3] == '1') return;
+    for (i = 0; i < 128; i++) slot[i] = 0;
+    for (i = 0; i < MP_N; i++) mp_io(i, 1);
+    m[0] = 'G'; m[1] = 'M'; m[2] = 'P'; m[3] = '1';
+    fram(FRAM_P1, (u16)m, 0x8FFC, 4);
+}
+
+void fs_play_count(void) {                              /* mais uma partida do jogo escolhido */
+    u8 i, low = 0;
+    u16 lc = 0xFFFF, c;
+    if (demo) return;
+    for (i = 0; i < MP_N; i++) {
+        mp_io(i, 0);
+        if (slot_is_game()) { MP_COUNT++; mp_io(i, 1); return; }
+        c = slot[4] ? MP_COUNT : 0;
+        if (c < lc) { lc = c; low = i; }
+    }
+    slot_from_game(); MP_COUNT = 1;                     /* tabela cheia: sai o menos jogado */
+    mp_io(low, 1);
+}
+
+u8 fs_top(u8 *idx) {                                    /* registros com partidas, do mais jogado ao menos; devolve quantos */
+    static __at(0xC0D0) u16 cnt[MP_N];            /* 48 bytes, até 0xC0FF */
+    u8 i, j, n = 0;
+    if (demo) return 0;
+    for (i = 0; i < MP_N; i++) {
+        mp_io(i, 0);
+        if (!slot[4] || !MP_COUNT) continue;
+        for (j = n; j && cnt[j - 1] < MP_COUNT; j--) { cnt[j] = cnt[j - 1]; idx[j] = idx[j - 1]; }
+        cnt[j] = MP_COUNT; idx[j] = i; n++;
+    }
+    return n;
+}
+
+u16 fs_top_name(u8 rec, char *out, u8 max) {            /* nome do registro e nº de partidas */
+    u8 n;
+    mp_io(rec, 0);
+    for (n = 0; n < max && slot[4 + n]; n++) out[n] = slot[4 + n];
+    out[n] = 0;
+    return MP_COUNT;
+}
+
+u8 fs_pick_top(u8 rec) { if (demo) return 1; mp_io(rec, 0); return pick_slot(); }
+#endif
+
 /* ------------------------------------------------------------------ pacotes (capas e cheats)
    Arquivos em GEARMENU/ feitos por tools/cartao.py. Setor 0: marca de 4 letras, versão 1, nº de itens (offset 8).
    Depois os hashes dos jogos em ordem (djb2 do nome sem extensão, em minúsculas) e, por fim, um registro por jogo. */
@@ -602,12 +679,15 @@ u8 fs_fav_toggle(void) {                                /* devolve 1 se passou a
 #define PK_CHEATS 1
 #define PK_INFO 2
 #define PK_THEMES 3
-#define PK_N 4
+#define PK_SHOTS 4
+#define PK_COLLS 5
+#define PK_SAVES 6
+#define PK_N 7
 static u8 pack_tab[PK_N][8 * 6];
 static u8 pack_state[PK_N];                             /* 0 = ainda não procurou, 1 = há pacote, 2 = não há */
 static u16 pack_count[PK_N];
-static const char *const pack_file[PK_N] = {"covers.gmc", "cheats.gmc", "info.gmc", "themes.gmc"};
-static const u8 pack_sig[PK_N][2] = {{'V', 2}, {'H', 1}, {'I', 1}, {'T', 1}};      /* 4ª letra da marca e versão */
+static const char *const pack_file[PK_N] = {"covers.gmc", "cheats.gmc", "info.gmc", "themes.gmc", "shots.gmc", "colls.gmc", "saves.gmc"};
+static const u8 pack_sig[PK_N][2] = {{'V', 2}, {'H', 2}, {'I', 1}, {'T', 1}, {'P', 1}, {'L', 1}, {'S', 1}};      /* 4ª letra e versão */
 
 static u32 pack_lba(u8 k, u16 sec) {
     u8 *p = pack_tab[k];
@@ -624,7 +704,7 @@ static void pack_open(u8 k) {
     if (rd(pack_lba(k, 0))) return;
     if (SECBUF[0] != 'G' || SECBUF[1] != 'M' || SECBUF[2] != 'C' || SECBUF[3] != pack_sig[k][0] || SECBUF[4] != pack_sig[k][1]) return;
     pack_count[k] = *(u16 *)(SECBUF + 8);
-    if (pack_count[k]) pack_state[k] = 1;
+    if (pack_count[k] || k == PK_COLLS) pack_state[k] = 1;     /* coleções: pode ter só a lista de todos os jogos */
 }
 
 u8 fs_has_covers(void) {
@@ -702,6 +782,187 @@ u8 fs_cover(void) {
     return 1;
 }
 
+#ifdef FULL
+/* fotos (GEARMENU/shots.gmc): 16 setores por jogo, 2 imagens de 8 setores (0 = tela de título, 1 = em jogo).
+   Cada imagem: 12 cores, byte 24 = há imagem, e a partir do byte 32 os 120 tiles (12x10, 96x80 pixels). Vão para os
+   tiles 320 em diante (os da capa; acabam em 0x37E0, antes do mapa da tela) e para as cores 4-15 da paleta 1. */
+u8 fs_has_shots(void) { return pack_find(PK_SHOTS, 16) != 0; }
+
+u8 fs_shot(u8 i) {
+    u16 k, n = pack_find(PK_SHOTS, 16);
+    u8 c, s;
+    const u8 *p;
+    if (!n) return 0;
+    n += (u16)i << 3;
+    for (s = 0; s < 8; s++) {
+        if (rd(pack_lba(PK_SHOTS, n + s))) return 0;
+        p = SECBUF; k = 512;
+        if (!s) {
+            if (!SECBUF[24]) return 0;
+            vdp_seek(0xC028);
+            for (c = 0; c < 12; c++) { vdp_w2(*(u16 *)p); p += 2; }
+            p += 8;
+            vdp_seek(0x4000 + COVER_TILE * 32);
+            k -= 32;
+        }
+        while (k--) VDP_DATA = *p++;
+    }
+    return 1;
+}
+
+/* ------------------------------------------------------------------ coleções (GEARMENU/colls.gmc)
+   Setor 0: marca, nº de coleções (8), nº de jogos (10). Setores 1 em diante: coleções de 32 bytes, 16 por setor
+   (nome 22, tipo, -, nº de jogos, 1º registro). Depois, registros de 128 bytes (caminho "Pasta/Jogo.gg"), 4 por setor:
+   primeiro todos os jogos do cartão (para o aleatório), depois os de cada coleção. */
+static u16 cl_games, seed;
+
+u16 fs_colls(void) {
+    if (demo) return 0;
+    if (!pack_state[PK_COLLS]) { pack_open(PK_COLLS); if (pack_state[PK_COLLS] == 1) cl_games = *(u16 *)(SECBUF + 10); }
+    return pack_state[PK_COLLS] == 1 ? pack_count[PK_COLLS] : 0;
+}
+
+const u8 *fs_coll(u16 i) {                              /* registro da coleção i (fica em SECBUF) */
+    if (rd(pack_lba(PK_COLLS, 1 + (i >> 4)))) return 0;
+    return SECBUF + ((i & 15) << 5);
+}
+
+static const char *entry(u16 e) {
+    if (rd(pack_lba(PK_COLLS, 1 + ((pack_count[PK_COLLS] + 15) >> 4) + (e >> 2)))) return 0;
+    return (const char *)SECBUF + ((e & 3) << 7);
+}
+
+void fs_entry_name(u16 e, char *out, u8 max) {          /* nome do arquivo do registro e, sem a pasta */
+    const char *p = entry(e), *s;
+    u8 n = 0;
+    if (p) {
+        for (s = p; *p; p++) if (*p == '/') s = p + 1;
+        while (*s && n < max) out[n++] = *s++;
+    }
+    out[n] = 0;
+}
+
+u8 fs_pick_entry(u16 e) {                               /* escolhe o jogo do registro e; 0 = achou no cartão */
+    const char *p = entry(e);
+    char *q = rec_name;
+    u32 d = root_clus, c, size;
+    u8 i;
+    fs_cheat_mask = 0;
+    if (!p) return 1;
+    for (i = 0; i < 127 && p[i]; i++) rec_name[i] = p[i];     /* cópia: find() usa o mesmo buffer de setor */
+    rec_name[i] = 0;
+    for (;;) {                                          /* uma pasta por vez, a partir da raiz */
+        for (i = 0; q[i] && q[i] != '/'; i++) ;
+        if (!q[i]) break;
+        q[i] = 0;
+        if (!find(d, q, &c, &size)) return 1;
+        d = c; q += i + 1;
+    }
+    for (i = 0; q[i] && i < 126; i++) game_name[i] = q[i];
+    game_name[i] = 0;
+    g_dir = d;
+    g_type = name_type(game_name);
+    if (g_type == FT_NONE || !find(d, game_name, &g_clus, &g_size)) return 1;
+    return 0;
+}
+
+u8 fs_random(void) {                                    /* um jogo qualquer do cartão; 0 = achou */
+    u8 t;
+    if (!fs_colls() || !cl_games) return 1;
+    for (t = 0; t < 4; t++) {                           /* registro de um arquivo que saiu do cartão: tenta outro */
+        seed = seed * 25173 + 13849 + frame;
+        if (!fs_pick_entry(seed % cl_games)) return 0;
+    }
+    return 1;
+}
+
+/* ------------------------------------------------------------------ cópias de save (GEARMENU/saves.gmc)
+   Setor 0: marca e nº de vagas (8). Cada vaga ocupa 33 setores a partir do 1: cabeçalho (usada, hash do jogo, nº da
+   cópia, nº de setores, nome a partir do byte 8) e os 32 setores do .srm. O console só regrava setores de arquivos que
+   já existem: quem cria o saves.gmc é o tools/cartao.py. */
+#define SV_SPAN 33
+static u8 cp_free;
+
+static u8 sd_put(u32 lba) { IO_LBA = lba; drv_call(DRV_SDWRITE); return IO_STAT; }
+static u32 sv_lba(u8 v, u8 s) { return pack_lba(PK_SAVES, 1 + (u16)v * SV_SPAN + s); }
+
+u8 fs_copies_ok(void) {
+    if (demo) return 0;
+    if (!pack_state[PK_SAVES]) pack_open(PK_SAVES);
+    return pack_state[PK_SAVES] == 1;
+}
+
+u8 fs_copies(u8 *vg, u16 *seq) {                        /* cópias do jogo escolhido, da mais nova para a mais velha (até 8) */
+    u32 h;
+    u8 v, n = 0, j;
+    u16 sq;
+    cp_free = 0xFF;
+    if (!fs_copies_ok()) return 0;
+    h = game_hash();
+    for (v = 0; v < pack_count[PK_SAVES] && v < 250; v++) {
+        if (rd(sv_lba(v, 0))) break;
+        if (!SECBUF[0]) { if (cp_free == 0xFF) cp_free = v; continue; }
+        if (*(u32 *)(SECBUF + 1) != h || n == 8) continue;
+        sq = *(u16 *)(SECBUF + 5);
+        for (j = n; j && seq[j - 1] < sq; j--) { seq[j] = seq[j - 1]; vg[j] = vg[j - 1]; }
+        seq[j] = sq; vg[j] = v; n++;
+    }
+    return n;
+}
+
+static u8 rec_is_game(void) {                           /* o jogo escolhido é o que está na flash (save dele na FRAM)? */
+    u8 i;
+    fram(FRAM_P1, 0x8000, (u16)rec_name, 127);
+    rec_name[127] = 0;
+    for (i = 0; game_name[i] && game_name[i] == rec_name[i]; i++) ;
+    return !game_name[i] && !rec_name[i];
+}
+
+/* 0 = cópia feita, 1 = sem vaga, 2 = jogo sem .srm, 3 = erro no cartão */
+u8 fs_copy_store(u16 seq) {
+    u8 n, s, f = 0, i;
+    u32 lba = 0;
+    u16 left = 0;
+    if (cp_free == 0xFF) return 1;
+    if (fs_save_backup() == 3) return 3;                /* o que está na FRAM vai antes para o .srm */
+    n = save_extents(game_name);
+    if (!n) return 2;
+    for (s = 0; s < n; s++) {
+        if (!left) { lba = *(u32 *)(save_tab + f * 6); left = *(u16 *)(save_tab + f * 6 + 4); f++; }
+        if (rd(lba) || sd_put(sv_lba(cp_free, 1 + s))) return 3;
+        lba++; left--;
+    }
+    cur_lba = 0xFFFFFFFF; d_si = 0xFFFF;
+    for (s = 0; s < 128; s++) ((u32 *)SECBUF)[s] = 0;
+    SECBUF[0] = 1; *(u32 *)(SECBUF + 1) = game_hash(); *(u16 *)(SECBUF + 5) = seq; SECBUF[7] = n;
+    for (i = 0; i < 127 && game_name[i]; i++) SECBUF[8 + i] = game_name[i];
+    return sd_put(sv_lba(cp_free, 0)) ? 3 : 0;
+}
+
+/* a cópia da vaga v volta para o .srm e, se o jogo é o que está na flash, também para a FRAM. 0 = ok */
+u8 fs_copy_restore(u8 v) {
+    u8 n, s, f = 0, inflash = rec_is_game();
+    u32 lba = 0;
+    u16 left = 0;
+    n = save_extents(game_name);
+    if (!n) return 2;
+    for (s = 0; s < n; s++) {
+        if (!left) { lba = *(u32 *)(save_tab + f * 6); left = *(u16 *)(save_tab + f * 6 + 4); f++; }
+        if (rd(sv_lba(v, 1 + s)) || sd_put(lba)) return 3;
+        if (inflash) fram(FRAM_P0, (u16)SECBUF, 0x8000 + ((u16)s << 9), 512);
+        lba++; left--;
+    }
+    return 0;
+}
+
+u8 fs_copy_delete(u8 v) {
+    u16 i;
+    cur_lba = 0xFFFFFFFF; d_si = 0xFFFF;
+    for (i = 0; i < 128; i++) ((u32 *)SECBUF)[i] = 0;
+    return sd_put(sv_lba(v, 0));
+}
+#endif
+
 /* informações do jogo escolhido (ano, jogadores, gênero, desenvolvedora, publicadora, região): o registro fica em SECBUF */
 u8 fs_info_load(void) {
     u16 n = pack_find(PK_INFO, 1);
@@ -709,31 +970,35 @@ u8 fs_info_load(void) {
 }
 
 /* ------------------------------------------------------------------ cheats
-   Registro de 1 setor por jogo: [nº de cheats] e até 8 cheats de 62 bytes: nome (21), nº de códigos, 8 códigos de
-   5 bytes (endereço, valor, comparar, usa comparar). Cada código vira correções de ROM aplicadas na carga. */
-u8 fs_cheat_mask;                                       /* cheats ligados para a próxima carga (bit i = cheat i) */
+   Registro de 2 setores por jogo, até 8 cheats por setor: [nº de cheats (no 1º setor)] e cheats de 62 bytes: nome (21),
+   nº de códigos, 8 códigos de 5 bytes (endereço, valor, comparar, usa comparar). Cada código vira correções de ROM. */
+u16 fs_cheat_mask;                                      /* cheats ligados do jogo escolhido (bit i = cheat i) */
+static u16 ch_rec;                                      /* 1º setor do registro do jogo escolhido no pacote */
 
-u8 fs_cheats(void) {                                    /* deixa o registro do jogo escolhido em SECBUF; devolve o nº de cheats */
-    u16 n = pack_find(PK_CHEATS, 1);
-    if (!n || rd(pack_lba(PK_CHEATS, n))) return 0;
-    return SECBUF[0] > 8 ? 8 : SECBUF[0];
+u8 fs_cheats(void) {                                    /* nº de cheats do jogo escolhido */
+    ch_rec = pack_find(PK_CHEATS, 2);
+    if (!ch_rec || rd(pack_lba(PK_CHEATS, ch_rec))) return 0;
+    return SECBUF[0] > 16 ? 16 : SECBUF[0];
 }
 
-const char *fs_cheat_name(u8 i) { return (const char *)(SECBUF + 1 + (u16)i * 62); }
+const char *fs_cheat_name(u8 i) {                       /* cheat i (nome, nº de códigos, códigos), no buffer de setor */
+    if (rd(pack_lba(PK_CHEATS, ch_rec + (i >> 3)))) return "";
+    return (const char *)(SECBUF + 1 + (u16)(i & 7) * 62);
+}
 
-/* Cheats ligados ficam lembrados por jogo na FRAM pág. 1: "GMK1" em 0xB808 e, de 0xB810 a 0xB8FF, 48 registros de
-   5 bytes (hash do nome, máscara). Tabela cheia: o jogo novo ocupa a posição hash % 48. */
+/* Cheats ligados ficam lembrados por jogo na FRAM pág. 1: "GMK2" em 0xB808 e, de 0xB810 a 0xB8FF, 40 registros de
+   6 bytes (hash do nome, máscara). Tabela cheia: o jogo novo ocupa a posição hash % 40. */
 #define CK_BASE 0xB810
-#define CK_N 48
+#define CK_N 40
 static u8 ck_free;                                      /* 1ª posição vazia vista por ck_find */
 
 static u8 ck_find(u32 h) {                              /* posição do jogo na tabela (registro fica em slot), ou 0xFF */
     u8 i;
     ck_free = 0xFF;
     for (i = 0; i < CK_N; i++) {
-        fram(FRAM_P1, CK_BASE + (u16)i * 5, (u16)slot, 5);
-        if (slot[4] && *(u32 *)slot == h) return i;
-        if (!slot[4] && ck_free == 0xFF) ck_free = i;
+        fram(FRAM_P1, CK_BASE + (u16)i * 6, (u16)slot, 6);
+        if (*(u16 *)(slot + 4) && *(u32 *)slot == h) return i;
+        if (!*(u16 *)(slot + 4) && ck_free == 0xFF) ck_free = i;
     }
     return 0xFF;
 }
@@ -743,16 +1008,16 @@ void fs_cheat_init(void) {
     u8 i;
     if (demo) return;
     fram(FRAM_P1, 0xB808, (u16)m, 4);
-    if (m[0] == 'G' && m[1] == 'M' && m[2] == 'K' && m[3] == '1') return;
+    if (m[0] == 'G' && m[1] == 'M' && m[2] == 'K' && m[3] == '2') return;
     for (i = 0; i < 120; i++) slot[i] = 0;
     fram(FRAM_P1, (u16)slot, CK_BASE, 120); fram(FRAM_P1, (u16)slot, CK_BASE + 120, 120);
-    m[0] = 'G'; m[1] = 'M'; m[2] = 'K'; m[3] = '1';
+    m[0] = 'G'; m[1] = 'M'; m[2] = 'K'; m[3] = '2';
     fram(FRAM_P1, (u16)m, 0xB808, 4);
 }
 
 void fs_cheat_recall(void) {                            /* máscara guardada para o jogo escolhido */
     fs_cheat_mask = 0;
-    if (!demo && ck_find(game_hash()) != 0xFF) fs_cheat_mask = slot[4];
+    if (!demo && ck_find(game_hash()) != 0xFF) fs_cheat_mask = *(u16 *)(slot + 4);
 }
 
 void fs_cheat_store(void) {                             /* guarda (ou apaga, se zerou) a máscara do jogo escolhido */
@@ -765,16 +1030,17 @@ void fs_cheat_store(void) {                             /* guarda (ou apaga, se 
         if (!fs_cheat_mask) return;
         i = ck_free != 0xFF ? ck_free : (u8)(h % CK_N);
     }
-    *(u32 *)slot = h; slot[4] = fs_cheat_mask;
-    fram(FRAM_P1, (u16)slot, CK_BASE + (u16)i * 5, 5);
+    *(u32 *)slot = h; *(u16 *)(slot + 4) = fs_cheat_mask;
+    fram(FRAM_P1, (u16)slot, CK_BASE + (u16)i * 6, 6);
 }
 
 static u8 cheats_build(void) {                          /* tabela de correções dos cheats ligados; devolve quantas */
-    u8 n = fs_cheat_mask ? fs_cheats() : 0, i, j, k = 0, *c, *t;
+    u8 n = fs_cheat_mask ? fs_cheats() : 0, i, j, k = 0, *t;
+    const u8 *c;
     u16 addr;
     for (i = 0; i < n; i++) {
-        if (!(fs_cheat_mask & (1 << i))) continue;
-        c = SECBUF + 1 + (u16)i * 62 + 21;
+        if (!(fs_cheat_mask & ((u16)1 << i))) continue;
+        c = (const u8 *)fs_cheat_name(i) + 21;
         for (j = *c++; j && k < CH_MAX; j--, c += 5) {
             addr = *(u16 *)c;
             if (addr >= 0xC000) continue;               /* RAM: não é correção de ROM */

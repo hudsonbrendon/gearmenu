@@ -49,7 +49,7 @@ u8 fs_info_load(void);          /* registro de informações do jogo escolhido e
 #define INFO_REGION ((const char *)SECBUF + 67)
 u8 fs_cheats(void);             /* nº de cheats do jogo escolhido (registro fica em SECBUF até a próxima leitura) */
 const char *fs_cheat_name(u8 i);
-extern u8 fs_cheat_mask;        /* cheats ligados do jogo escolhido (bit i = cheat i) */
+extern u16 fs_cheat_mask;       /* cheats ligados do jogo escolhido (bit i = cheat i, até 16) */
 void fs_cheat_init(void);
 void fs_cheat_recall(void);     /* traz a máscara lembrada para o jogo escolhido */
 void fs_cheat_store(void);      /* guarda a máscara do jogo escolhido na fita */
@@ -66,5 +66,26 @@ void fs_fram(u8 page, u16 src, u16 dst, u16 len);
 void fs_record_init(void);
 u8 fs_resume(void);             /* dispara o jogo já gravado na flash; volta só se não houver */
 u8 fs_info(u8 what);            /* 0: cartão SDHC?  1: setores por cluster */
+#ifdef FULL
+void fs_play_init(void);
+void fs_play_count(void);       /* mais uma partida do jogo escolhido (mais jogados) */
+u8 fs_top(u8 *idx);             /* registros dos mais jogados, em ordem; devolve quantos */
+u16 fs_top_name(u8 rec, char *out, u8 max);     /* nome e nº de partidas */
+u8 fs_pick_top(u8 rec);
+u8 fs_has_shots(void);
+u8 fs_shot(u8 i);               /* foto i (0 título, 1 em jogo) do jogo escolhido para a VRAM; 1 = há */
+u16 fs_colls(void);             /* nº de coleções do cartão */
+const u8 *fs_coll(u16 i);       /* registro da coleção i: nome (22), tipo, -, nº de jogos (u16), 1º registro (u16) */
+#define CL_COUNT(c) (*(const u16 *)((c) + 24))
+#define CL_FIRST(c) (*(const u16 *)((c) + 26))
+void fs_entry_name(u16 e, char *out, u8 max);
+u8 fs_pick_entry(u16 e);
+u8 fs_random(void);
+u8 fs_copies_ok(void);
+u8 fs_copies(u8 *vg, u16 *seq); /* cópias de save do jogo escolhido (vagas e números), mais nova primeiro */
+u8 fs_copy_store(u16 seq);      /* 0 ok, 1 sem vaga, 2 sem .srm, 3 erro */
+u8 fs_copy_restore(u8 v);
+u8 fs_copy_delete(u8 v);
+#endif
 
 #endif

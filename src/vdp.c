@@ -140,11 +140,52 @@ u8 keys(void) {
 
 void beep_off(void) { snd = 0; PSG_PORT = 0x9F; }
 
+#ifdef FULL
+/* ------------------------------------------------------------------ música de fundo (canais 1 e 2; partitura em music.c) */
+extern const u16 music_period[];
+extern const u8 music_score[];
+#define MU_STEP 9                               /* quadros por colcheia */
+u8 music_on = 1;
+static volatile u8 mu_run;
+static const u8 *mu_p;
+static u8 mu_t, mu_v1, mu_v2;
+
+static void tone(u8 ch, u8 note) {              /* ch = 0xA0 (canal 1) ou 0xC0 (canal 2) */
+    u16 p = music_period[note - 45];
+    PSG_PORT = ch | (p & 15); PSG_PORT = p >> 4;
+}
+
+void music_tick(void) {                         /* chamada pela interrupção de quadro */
+    u8 n;
+    if (!mu_run) return;
+    if (!--mu_t) {
+        mu_t = MU_STEP;
+        if (*mu_p == 0xFF) mu_p = music_score;
+        if ((n = *mu_p++)) { tone(0xA0, n); mu_v1 = 3; }
+        if ((n = *mu_p++)) { tone(0xC0, n); mu_v2 = 5; }
+    } else {                                    /* nota que se apaga aos poucos */
+        if (mu_v1 < 11) mu_v1++;
+        if (!(mu_t & 1) && mu_v2 < 12) mu_v2++;
+    }
+    PSG_PORT = 0xB0 | mu_v1; PSG_PORT = 0xD0 | mu_v2;
+}
+
+void music_start(void) {
+    if (!music_on || mu_run) return;
+    mu_p = music_score; mu_t = 1; mu_v1 = mu_v2 = 15;
+    mu_run = 1;
+}
+
+void music_stop(void) { mu_run = 0; PSG_PORT = 0xBF; PSG_PORT = 0xDF; }
+#endif
+
 static void beep(u8 k) {                        /* agudo curto ao mover, mais agudo ao confirmar, grave ao voltar */
     u8 p;
     if (!snd_on) return;
     p = (k & (K_1 | K_START)) ? 0x38 : (k & K_2) ? 0x90 : 0x58;
-    PSG_PORT = 0x80 | (p & 15); PSG_PORT = p >> 4; PSG_PORT = 0x94;
+    __critical {                                /* a música escreve no PSG na interrupção: o par (registro, dado) não pode ser partido */
+        PSG_PORT = 0x80 | (p & 15); PSG_PORT = p >> 4; PSG_PORT = 0x94;
+    }
     snd = (k & (K_1 | K_2 | K_START)) ? 4 : 2;
 }
 

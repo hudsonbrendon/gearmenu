@@ -13,7 +13,7 @@ uso: sim.py ROM IMAGEM_SD PASTA_SAIDA "roteiro"
 roteiro: itens "quadro:botoes" separados por espaço; botoes em UDLR12S, "-" solta, "!" tira foto.
   ex.: "120:! 130:1 134:- 200:!"
 """
-import sys, collections, wave
+import os, sys, collections, wave
 from pathlib import Path
 import z80
 from PIL import Image
@@ -159,6 +159,13 @@ def st_page_guard(page):
     return page % 8 < 4
 
 
+def data_end(gg):
+    """Fim dos dados do firmware (início + tamanho da área _INITIALIZED, do mapa do ligador)."""
+    import re
+    t = open(os.path.join(os.path.dirname(gg), 'gearmenu.map')).read()
+    return int(re.search(r'([0-9A-F]{8})\s+s__INITIALIZED', t).group(1), 16) + int(re.search(r'([0-9A-F]{8})\s+l__INITIALIZED', t).group(1), 16)
+
+
 def clone(src, dst):
     """Cópia de trabalho de uma imagem de cartão sem ocupar disco: clone APFS no macOS, reflink/esparsa no Linux."""
     import subprocess
@@ -202,6 +209,7 @@ class Sim:
         m.mark_addrs(0x7F00, 2, m.READ_MARK)
         m.mark_addrs(0xFFF8, 2, m.READ_MARK)
         m.set_read_callback(self.rd); m.set_write_callback(self.wr)
+        self.stack_lo = None; self.stack_min = 0xDFF0
         m.set_input_callback(self.inp); m.set_output_callback(self.outp)
 
     # ---- mapeamento
@@ -250,6 +258,10 @@ class Sim:
                 if self.key == b'REN': self.regs_on = True
                 elif v == 0 and self.regs_on and (self.cfg & 0x20 or self.cfg == 0):
                     self.regs_on = False
+            return
+        if self.stack_lo is not None and self.stack_lo <= a < 0xDFF0:
+            self.mem[a] = v
+            if a < self.stack_min and self.m.pc >= 0x0100: self.stack_min = a    # fora da limpeza da RAM na partida
             return
         if not self.cart: return
         if a == 0x7F00 and self.regs_on: self.spi = self.sd.exchange(v); return
@@ -338,6 +350,11 @@ class Sim:
         if ft < self._ft_last: self._ft_base += 100000
         self._ft_last = ft
         return self._ft_base + ft
+
+    def watch_stack(self, data_end):
+        """Passa a anotar a escrita mais baixa entre o fim dos dados e o topo da pilha (0xDFF0): stack_min."""
+        self.stack_lo = data_end; self.stack_min = 0xDFF0
+        self.m.mark_addrs(data_end, 0xDFF0 - data_end, self.m.WRITE_MARK)
 
     def frame(self):
         m, vdp = self.m, self.vdp

@@ -62,11 +62,12 @@ Cabeçalho de copiadora de 512 bytes (tamanho ímpar em setores) é pulado.
 
 | Faixa | Dono |
 |---|---|
-| 0x8000-0x807F nome do jogo na flash, 0x8200 flags, 0x8201 = 55 AA | sistema original (OS v9) e MGR |
+| 0x8000-0x807F nome do jogo na flash, 0x8100-0x811F (?), 0x8200 flags, 0x8201 = 55 AA | sistema original (OS v9, conferido no simulador: só grava aí) e MGR |
+| 0x8FFC `GMP1` + 0x9000-0x9BFF: 24 registros de 128 bytes (atalho + nº de partidas) | **Gear Menu**: mais jogados |
 | 0x9F80.. ajustes; 0xA000.. favoritos/recentes | MGR |
 | 0xB000-0xB7FF | **Gear Menu**: `GML2` + atalhos 0-15 de 126 bytes (0-7 recentes, 8-15 favoritos) |
-| 0xB800-0xB807 | **Gear Menu**: ajustes (`G`,`M`,1, tema, idioma, abertura, som desligado, soma) |
-| 0xB808-0xB8FF | **Gear Menu**: `GMK1` + 48 registros de 5 bytes (hash do jogo, cheats ligados) em 0xB810 |
+| 0xB800-0xB807 | **Gear Menu**: ajustes (`G`,`M`,1, tema, idioma 0-2, abertura, bit0 som desligado / bit1 música desligada, soma) |
+| 0xB808-0xB8FF | **Gear Menu**: `GMK2` + 40 registros de 6 bytes (hash do jogo, máscara de 16 cheats) em 0xB810 |
 | 0xB900-0xBFE3 | **Gear Menu**: atalhos 16-29 (mais 14 favoritos) |
 
 ## Riscos

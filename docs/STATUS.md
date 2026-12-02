@@ -55,6 +55,19 @@ por ele em duas versões. A área de sistema nunca é selecionada pela versão "
 - Imagens de teste em Python puro (`tools/fatimg.py`, conferidas com `fsck_msdos` e montando no macOS); CI em Linux.
 - Não rodou na fita ainda.
 
+## Versão 0.4 (02/12/2026)
+- Nomes limpos na lista; fotos (tela de título e em jogo, `shots.gmc`); coleções por gênero/ano/empresa, mais jogados
+  (FRAM 0x9000) e jogo aleatório (`colls.gmc`); até 16 cheats por jogo e os do `cheats.txt`; cópias de save em
+  `saves.gmc` (64 vagas); capa de outra versão para betas e protótipos; música de fundo original (canais 1 e 2 do PSG,
+  pela interrupção de quadro); espanhol; prévia dos temas (`temas.png`); atualização automática do cartão no macOS
+  (`make card-auto-on`).
+- Textos, temas, fonte, logotipo e música foram para a página 7 do ROM (slot 2 depois da abertura): o código tinha
+  menos de 3 KB livres. Buffers só do menu foram para 0xC040-0xC0FF (sobra do bloco do driver), longe da pilha.
+- **Defeito corrigido (existia desde a 0.2)**: depois de abrir a tela de um jogo e voltar, a lista passava a mostrar os
+  arquivos de `GEARMENU/` (a busca de arquivo dos pacotes trocava a pasta que a lista lê). `test_extras.py` passo 2b.
+- A versão de sistema (`gearmenu.mso`) não tem música, fotos, coleções nem cópias de save (não cabem em 32 KB).
+- Não rodou na fita ainda.
+
 ## De fora, de propósito
 - **Instalação fixa** (trocar o sistema nos bancos 04-05): risco de inutilizar a fita; só com pedido explícito.
 - Criar arquivos no cartão pelo console (o firmware não mexe na FAT; quem cria `.srm` é `tools/cartao.py`).

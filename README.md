@@ -23,27 +23,36 @@ It does not replace the system stored in the cartridge; power off and on and the
 ## Features
 
 - **Covers in the list**: the box art of the selected game shows up next to the file list, on the game screen and
-  on the loading screen (56x72, 12 colours, from `GEARMENU/covers.gmc`).
+  on the loading screen (56x72, 12 colours, from `GEARMENU/covers.gmc`). Betas, prototypes and other versions with no
+  art of their own borrow the cover of the same title.
+- **Clean names**: the list shows "Sonic The Hedgehog", not "Sonic The Hedgehog (World) (Rev 1)"; the full name scrolls
+  at the bottom and the region and version get their own line on the game screen.
+- **Pictures**: Right on the game screen shows the title screen and an in-game shot, large (96x80, `GEARMENU/shots.gmc`).
 - **Fast, really alphabetical lists**: the card tool rewrites each game folder in alphabetical order on the card, so a
   folder of 400 games opens about 10 times faster and in true order (the console itself only compares 3 letters).
   Hold **2** and press Left / Right to jump to the previous / next letter.
 - **Game screen**: year, genre, publisher and number of players (`GEARMENU/info.gmc`).
-- **Game Genie cheats**: pick them per game (Down on the game screen). They are ROM patches applied while the game
-  is written to the cartridge, and the ones you turn on are remembered per game. Action Replay codes change RAM and
-  a flash cartridge cannot apply them.
+- **Game Genie cheats**: up to 16 per game (Down on the game screen), your own from `GEARMENU/cheats.txt` first. They
+  are ROM patches applied while the game is written to the cartridge, and the ones you turn on are remembered per game.
+  Action Replay codes change RAM and a flash cartridge cannot apply them.
 - **Saves**: before loading another game, the save of the previous one goes back to `SAVE/<game>.srm`, and only the
   sectors that changed are written (most loads write nothing); the `.srm` of the new one is restored. It uses the
   same record as the stock system, so saves stay valid if you go back to it.
+- **Save copies**: Left on the game screen keeps copies of the game's save (64 slots in `GEARMENU/saves.gmc`) and
+  brings any of them back. Real save states are not possible on this cartridge: nothing can pause a running game,
+  and the video and sound chips cannot be read back.
+- **Collections**: by genre, year and company, plus **Most played** (counted in the cartridge) and a **Random game**.
 - **22 favourites and 8 recents**, kept in the cartridge and opened from the quick menu.
-- **8 themes plus your own**: write up to 8 more in `GEARMENU/themes.txt` (see below). Portuguese / English.
-  Settings are kept in the cartridge (FRAM).
-- **Intro with sound**, which can be skipped (1, 2 or START) or turned off, and **menu sounds** (also optional).
+- **8 themes plus your own**: write up to 8 more in `GEARMENU/themes.txt` (see below); the card tool draws a preview
+  of them in `GEARMENU/temas.png`. Portuguese, English and Spanish. Settings are kept in the cartridge (FRAM).
+- **Intro with sound**, which can be skipped (1, 2 or START) or turned off, **menu sounds** and an original
+  **background tune** (both optional).
 - **Checked loading**: games up to 1 MB, progress bar, and a checksum pass after writing. If it fails the game does
   not start (`ERRO 37`).
 - Folder browser with long names, alphabetical order (folders first), up to 512 entries per folder.
 - **Demo mode**: on a plain emulator (no cartridge) it shows a sample tree, so you can look at screens and themes.
 
-<p align="center"><img src="docs/telas.png" alt="Boot logo, game list with cover, game screen and loading screen"></p>
+<p align="center"><img src="docs/telas.png" alt="Boot logo, game list with cover, game screen, title screen, collections and loading screen"></p>
 
 <p align="center"><img src="docs/temas.png" alt="The 8 built-in themes"></p>
 
@@ -59,16 +68,25 @@ It does not replace the system stored in the cartridge; power off and on and the
    directory entries, no data is copied; `--sem-ordenar` skips it). No ROM leaves your computer.
 3. Eject the card, put it in the cartridge and open `gearmenu.gg` from the stock menu.
 
+### Update the card by just plugging it in (macOS)
+
+`make card-auto-on` installs a LaunchAgent: every time the card is mounted, the Mac copies `SAVE/` and
+`GEARMENU/saves.gmc` to `~/Documents/Backups/GameGear-saves/<date>/` (only when something changed; unchanged files
+are hard links to the previous copy), runs `tools/cartao.py`, checks the file system, ejects the card and shows a
+notification when it can be pulled. `make card-auto-off` removes it; `make card-auto-on BACKUP=/other/folder` keeps
+the history somewhere else. The log is in `~/Library/Logs/gearmenu-card.log`. The first time, macOS may ask for
+permission to read the removable volume and the Documents folder.
+
 ## Controls
 
 | Button | List | Game screen |
 |---|---|---|
 | Up / Down | move | |
-| Left / Right | page | |
+| Left / Right | page | Left: save copies, Right: pictures |
 | 2 + Left / Right | previous / next letter | |
 | 1 | open the folder or the game | play |
 | 2 | back one folder (on release) | back |
-| START | quick menu (theme, language, intro, recents, favourites, store save, card, about, sound) | toggle favourite |
+| START | quick menu (theme, language, intro, recents, favourites, collections, random game, store save, card, sound, music, about) | toggle favourite |
 | Down | | cheats of the game (1 turns on/off) |
 
 ## Your own themes
@@ -90,6 +108,19 @@ barra_destaque = #FFFFFF
 
 `fundo` is the background, `texto` the text, `apagado` the dimmed text, `destaque` the highlight; `barra*` are the same four
 for the bars. Run `tools/cartao.py` again and the new themes show up after the built-in ones in the quick menu.
+
+## Your own cheats
+
+`GEARMENU/cheats.txt` (a commented template is created on the first run) takes Game Genie codes per game. The section
+is the file name without the extension, as it is on the card:
+
+```ini
+[Sonic The Hedgehog (World) (Rev 1)]
+My cheat = XXX-XXX-XXX
+Two codes for one cheat = XXX-XXX + XXX-XXX-XXX
+```
+
+They are listed before the ones from libretro-database. Invalid codes and RAM codes are reported and skipped.
 
 ## Build and test
 
@@ -114,11 +145,15 @@ make card       # prepares the card mounted at /Volumes/GAMEGEAR: firmware, miss
   a flash bit that does not program is caught by the checksum.
 - `tools/test_ui.py`: menu sounds, letter jump, 22 favourites (and migration from the old layout), remembered cheats,
   a theme from the card, the About screen.
+- `tools/test_features.py`: background tune (right notes, off from the menu, silent before the game starts), Spanish,
+  collections, most played, random game, pictures, a 10th cheat patching the ROM, save copies (store, restore into the
+  `.srm` and the FRAM, delete), and the stack depth on all those paths.
 - `tools/test_sort.py`: a folder of 400 games shuffled and in order (listing time and order); on macOS it also mounts
   a shuffled image and checks that the card tool leaves the FAT entries in order.
 - `tools/test_extras.py`, `tools/test_cheats.py`: covers, favourites, recents; a cheat is turned on and the flash is
   compared with the ROM patched by an oracle in Python.
 - `tools/test_os.py`, `tools/test_install.py`: the system-image variant (see below).
+- `tools/strings.py`: the menu texts in Portuguese, English and Spanish, kept in one table.
 - `tools/shots.py`, `tools/logo.py`: the screenshots, the demo GIF and the logo of this page, straight from the simulator
   and from the same drawing the firmware uses.
 - `tools/gearsys.py`: drives [Gearsystem](https://github.com/drhelius/Gearsystem) through its MCP server, to check the
@@ -139,7 +174,7 @@ it back instead. The recording is local, for personal use: nothing from the ROM 
 ## Booting straight into Gear Menu (experimental)
 
 `make mso` builds `build/gearmenu.mso`, a 32 KB variant that runs as the cartridge's **system** (no intro, it does
-not fit). In the simulator the stock updater installs it and the stock system can be put back the same way.
+not fit, and neither do the tune, pictures, collections and save copies). In the simulator the stock updater installs it and the stock system can be put back the same way.
 **It has not been installed on a real cartridge**, replacing the system can leave the cartridge without its main
 menu, and that is why it is not in the releases. Read [docs/instalacao-fixa.md](docs/instalacao-fixa.md) (Portuguese) first.
 

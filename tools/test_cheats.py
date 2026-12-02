@@ -7,13 +7,8 @@ import sim
 from test_save import Fat, NOINTRO
 from cartao import name_hash, apply_cheats
 
-def data_end():                                  # fim dos dados do firmware, do mapa do ligador
-    import re
-    m = re.search(r'([0-9A-F]{8})\s+s__INITIALIZED', open(os.path.join(os.path.dirname(sys.argv[1]), 'gearmenu.map')).read())
-    return int(m.group(1), 16) + 2
-
 if __name__ == '__main__':
-    DATA_END = data_end()
+    DATA_END = sim.data_end(sys.argv[1])
     rom = open(sys.argv[1], 'rb').read(); img = sys.argv[2]; work = img + '.run'
     sim.clone(img, work)
     fat = Fat(work)
@@ -23,7 +18,7 @@ if __name__ == '__main__':
     c, _ = fat.find('Game Gear'); names = [n for n, cl, sz in fat.entries(c) if n.lower().endswith('.gg')]
     order = sorted(range(len(names)), key=lambda i: (names[i][:3].upper(), i)); names = [names[i] for i in order]
     pos, game = next((i, n) for i, n in enumerate(names) if name_hash(n) in hashes)
-    rec = pack[512 * (1 + nidx + hashes.index(name_hash(game))):][:512]
+    rec = pack[512 * (1 + nidx + 2 * hashes.index(name_hash(game))):][:1024]     # 2 setores por jogo
     ncodes = rec[1 + 21]; codes = [struct.unpack_from('<HBBB', rec, 1 + 22 + k * 5) for k in range(ncodes)]
     cheat = rec[1:22].split(b'\0')[0].decode()
     c2, gsize = fat.find('Game Gear/' + game); plain = b''.join(fat.sec(l) for l in fat.lbas(c2, (gsize + 511) // 512))[:gsize]
@@ -37,9 +32,9 @@ if __name__ == '__main__':
         for _ in range(n): s.buttons(k); fr(4); s.buttons(''); fr(10)
     def scr(): return ' / '.join(r.strip() for r in s.text(base=0) if r.strip(' .'))
     fr(200); tap('1'); fr(90); tap('D', pos); tap('1'); fr(60)
-    hint = 'Baixo:cheats' in scr()
+    hint = 'Baixo: cheats' in scr()
     tap('D'); fr(40); listed = cheat[:19] in scr() and 'CHEATS' in scr()
-    tap('1'); fr(20); on = '*' in s.text(base=0)[2][:2]
+    tap('1'); fr(40); on = s.text(base=0)[2].rstrip().endswith('*')      # ligado: estrela à direita
     tap('2'); fr(60); tap('1'); fr(20)
     while s.frames < 5000 and not (s.programmed and not s.regs_on and s.cfg & 0x20 and s.m.pc < 0x4000): fr(20)
     flash = bytes(s.flash[:gsize]); diff = [i for i in range(gsize) if plain[i] != want[i]]
