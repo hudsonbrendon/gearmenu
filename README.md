@@ -70,12 +70,13 @@ It does not replace the system stored in the cartridge; power off and on and the
 
 ### Update the card by just plugging it in (macOS)
 
-`make card-auto-on` installs a LaunchAgent: every time the card is mounted, the Mac copies `SAVE/` and
+`make card-auto-on` installs a LaunchAgent and a small helper app (`~/Applications/Gear Menu Cartao.app`): every time the card is mounted, the Mac copies `SAVE/` and
 `GEARMENU/saves.gmc` to `~/Documents/Backups/GameGear-saves/<date>/` (only when something changed; unchanged files
 are hard links to the previous copy), runs `tools/cartao.py`, checks the file system, ejects the card and shows a
 notification when it can be pulled. `make card-auto-off` removes it; `make card-auto-on BACKUP=/other/folder` keeps
-the history somewhere else. The log is in `~/Library/Logs/gearmenu-card.log`. The first time, macOS may ask for
-permission to read the removable volume and the Documents folder.
+the history somewhere else. The log is in `~/Library/Logs/gearmenu-card.log`. macOS only lets an app read an SD card
+(a removable volume) after permission is given to it, which is why the update runs inside that helper app; if it is
+ever denied, allow "Gear Menu Cartao" under System Settings > Privacy & Security > Files and Folders.
 
 ## Controls
 

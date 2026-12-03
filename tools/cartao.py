@@ -317,7 +317,7 @@ def fat_name(s):
 def label(path):
     """'Game Gear/Hook (USA).gg' -> 'Hook' (o nome que o menu mostra)."""
     stem = path.rsplit('/', 1)[-1].rsplit('.', 1)[0]
-    return re.split(r' [(\[]', stem, 1)[0] or stem
+    return re.split(r' [(\[]', stem, maxsplit=1)[0] or stem
 
 def colls_pack(games):
     """games: [(caminho relativo 'Pasta/Jogo.gg', metadat)] -> bytes do colls.gmc.

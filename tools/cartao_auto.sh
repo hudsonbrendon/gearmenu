@@ -17,8 +17,12 @@ for d in /Volumes/*; do
     if [ -f "$d/gearmenu.gg" ] && [ -d "$d/SAVE" ]; then V=$d; break; fi
 done
 [ -n "$V" ] || exit 0
+if ! ls "$V/SAVE" >/dev/null 2>&1; then          # o macOS pede permissão para volumes removíveis uma vez por app
+    notify "Sem permissão" "Ajustes > Privacidade > Arquivos e Pastas: libere Volumes Removíveis para Gear Menu Cartao."
+    echo "sem permissão para ler $V"; exit 1
+fi
 LOCK=/tmp/gearmenu-card.lock
-mkdir "$LOCK" 2>/dev/null || exit 0
+mkdir "$LOCK" 2>/dev/null || { echo "$(date '+%Y-%m-%d %H:%M:%S') $V: leitura ok; outra atualização já está rodando"; exit 0; }
 trap 'rmdir "$LOCK"' EXIT
 sleep 3                                          # deixa o volume terminar de montar
 echo "=== $(date '+%Y-%m-%d %H:%M:%S') $V"
