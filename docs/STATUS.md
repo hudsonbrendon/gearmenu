@@ -55,6 +55,15 @@ por ele em duas versões. A área de sistema nunca é selecionada pela versão "
 - Imagens de teste em Python puro (`tools/fatimg.py`, conferidas com `fsck_msdos` e montando no macOS); CI em Linux.
 - Não rodou na fita ainda.
 
+## Versão 0.5 (03/12/2026)
+- Busca por nome (teclado na tela), descrição do jogo (LaunchBox, em inglês; `desc.gmc`), contador de partidas na tela do
+  jogo, transições suaves entre telas, 4 temas novos (12 no total).
+- `tools/cartao.py` deixa só a versão principal de cada jogo (as outras vão para ~/Documents/Backups/GameGear-versoes/;
+  save em uso e `GEARMENU/manter.txt` seguram) e escreve `GEARMENU/painel.html`.
+- Telas extras (fotos, cópias, coleções, busca, descrição) compiladas na página 7 do ROM (`src/screens.c`, `--codeseg BANK7`).
+- **Defeito corrigido (desde a 0.1)**: cores com azul zero e valor >= 128 (ex.: o amarelo do tema Game Gear) saíam com o
+  azul no máximo, porque o SDCC dobrava a constante como char com sinal. `test_ui.py` passo 12 confere as 192 cores.
+
 ## Versão 0.4 (02/12/2026)
 - Nomes limpos na lista; fotos (tela de título e em jogo, `shots.gmc`); coleções por gênero/ano/empresa, mais jogados
   (FRAM 0x9000) e jogo aleatório (`colls.gmc`); até 16 cheats por jogo e os do `cheats.txt`; cópias de save em

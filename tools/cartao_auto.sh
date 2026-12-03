@@ -45,7 +45,7 @@ else
 fi
 
 cd "$REPO" || exit 1
-if ! "$PY" -I tools/cartao.py "$V"; then
+if ! "$PY" -I tools/cartao.py "$V" --painel "$BK"; then
     notify "Falhou" "tools/cartao.py deu erro: veja ~/Library/Logs/gearmenu-card.log"; exit 1
 fi
 
@@ -58,4 +58,4 @@ if ! diskutil verifyVolume "$DEV"; then
 fi
 diskutil eject "$(echo "$DEV" | sed 's/s[0-9]*$//')" >/dev/null 2>&1
 echo "pronto"
-notify "Cartão pronto" "Já pode tirar e levar para o Game Gear."
+notify "Cartão pronto" "Já pode tirar. Resumo em $BK/painel.html"

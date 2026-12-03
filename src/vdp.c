@@ -74,8 +74,16 @@ void vdp_init(void) {
 
 u16 vdp_cell(u8 x, u8 y) { return 0x7800 + (((u16)(y + 3) << 6) | ((u16)(x + 6) << 1)); }
 
+#ifdef FULL
+static const u16 *cur_pal;                      /* paleta do tema na tela, para as transições */
+static u8 faded;                                /* 1 = cls() escureceu a tela; o próximo wait() a acende */
+#endif
+
 void pal_set(const u16 *pal) {
     u8 i, j;
+#ifdef FULL
+    cur_pal = pal; faded = 0;
+#endif
     for (j = 0; j < 2; j++) {
         vdp_seek(0xC000 + j * 32);
         for (i = 0; i < 8; i++) vdp_w2(pal[i]);
@@ -89,8 +97,24 @@ void fill(u8 x, u8 y, u8 n, u8 attr) {
     while (n--) vdp_w2(w);
 }
 
+#ifdef FULL
+static u16 dim(u16 c, u8 l) {                   /* cor com brilho l/4, canal a canal */
+    return ((c & 15) * l >> 2) | (((c >> 4 & 15) * l >> 2) << 4) | (((c >> 8 & 15) * l >> 2) << 8);
+}
+
+static void pal_level(u8 l) {                   /* só as 8 cores da tela e as 4 das barras: as 4-15 da paleta 1 são da capa */
+    u8 i;
+    __asm__("halt");
+    vdp_seek(0xC000); for (i = 0; i < 8; i++) vdp_w2(dim(cur_pal[i], l));
+    vdp_seek(0xC020); for (i = 8; i < 12; i++) vdp_w2(dim(cur_pal[i], l));
+}
+#endif
+
 void cls(void) {
     u8 y;
+#ifdef FULL
+    if (cur_pal && !faded) { for (y = 3; y != 0xFF; y--) pal_level(y); faded = 1; }   /* apaga em 4 quadros */
+#endif
     for (y = 0; y < 18; y++) fill(0, y, 20, 0);
 }
 
@@ -129,7 +153,13 @@ void logo_draw(u8 y) {
     }
 }
 
-void wait(void) { __asm__("halt"); }
+void wait(void) {
+    __asm__("halt");
+#ifdef FULL
+    u8 l;
+    if (faded) { faded = 0; for (l = 1; l <= 4; l++) pal_level(l); }               /* e acende no próximo wait() */
+#endif
+}
 void waitn(u8 n) { while (n--) wait(); }
 
 u8 keys(void) {

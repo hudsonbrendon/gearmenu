@@ -28,6 +28,10 @@ It does not replace the system stored in the cartridge; power off and on and the
 - **Clean names**: the list shows "Sonic The Hedgehog", not "Sonic The Hedgehog (World) (Rev 1)"; the full name scrolls
   at the bottom and the region and version get their own line on the game screen.
 - **Pictures**: Right on the game screen shows the title screen and an in-game shot, large (96x80, `GEARMENU/shots.gmc`).
+- **Descriptions**: Up on the game screen shows what the game is about (English, from the open
+  [LaunchBox Games Database](https://gamesdb.launchbox-app.com)), scrolled with Up / Down.
+- **Search**: type part of a name on an on-screen keyboard (quick menu) and get every game that has it.
+- **Play count** on the game screen ("Played 3x").
 - **Fast, really alphabetical lists**: the card tool rewrites each game folder in alphabetical order on the card, so a
   folder of 400 games opens about 10 times faster and in true order (the console itself only compares 3 letters).
   Hold **2** and press Left / Right to jump to the previous / next letter.
@@ -43,8 +47,9 @@ It does not replace the system stored in the cartridge; power off and on and the
   and the video and sound chips cannot be read back.
 - **Collections**: by genre, year and company, plus **Most played** (counted in the cartridge) and a **Random game**.
 - **22 favourites and 8 recents**, kept in the cartridge and opened from the quick menu.
-- **8 themes plus your own**: write up to 8 more in `GEARMENU/themes.txt` (see below); the card tool draws a preview
-  of them in `GEARMENU/temas.png`. Portuguese, English and Spanish. Settings are kept in the cartridge (FRAM).
+- **12 themes plus your own**: write up to 8 more in `GEARMENU/themes.txt` (see below); the card tool draws a preview
+  of them in `GEARMENU/temas.png`. Screens fade in and out. Portuguese, English and Spanish. Settings are kept in the
+  cartridge (FRAM).
 - **Intro with sound**, which can be skipped (1, 2 or START) or turned off, **menu sounds** and an original
   **background tune** (both optional).
 - **Checked loading**: games up to 1 MB, progress bar, and a checksum pass after writing. If it fails the game does
@@ -54,7 +59,7 @@ It does not replace the system stored in the cartridge; power off and on and the
 
 <p align="center"><img src="docs/telas.png" alt="Boot logo, game list with cover, game screen, title screen, collections and loading screen"></p>
 
-<p align="center"><img src="docs/temas.png" alt="The 8 built-in themes"></p>
+<p align="center"><img src="docs/temas.png" alt="The 12 built-in themes"></p>
 
 ## Install
 
@@ -66,6 +71,11 @@ It does not replace the system stored in the cartridge; power off and on and the
    [libretro-thumbnails](https://github.com/libretro-thumbnails), builds the packs in `GEARMENU/`, creates the
    missing `SAVE/<game>.srm` files and puts the game folders in alphabetical order on the card (it only moves
    directory entries, no data is copied; `--sem-ordenar` skips it). No ROM leaves your computer.
+   It also keeps **one version of each game**: betas, prototypes, other regions and revisions of a title leave the card
+   for `~/Documents/Backups/GameGear-versoes/` (moved, not deleted). A version with a save in use stays, and
+   `GEARMENU/manter.txt` lists any you want to keep anyway (`--manter-versoes` skips this step).
+   A summary of the card (what is there, what is missing, what left, warnings, save history) is written to
+   `GEARMENU/painel.html`. The first run downloads the LaunchBox metadata once (~110 MB, cached).
 3. Eject the card, put it in the cartridge and open `gearmenu.gg` from the stock menu.
 
 ### Update the card by just plugging it in (macOS)
@@ -82,12 +92,12 @@ ever denied, allow "Gear Menu Cartao" under System Settings > Privacy & Security
 
 | Button | List | Game screen |
 |---|---|---|
-| Up / Down | move | |
+| Up / Down | move | Up: description |
 | Left / Right | page | Left: save copies, Right: pictures |
 | 2 + Left / Right | previous / next letter | |
 | 1 | open the folder or the game | play |
 | 2 | back one folder (on release) | back |
-| START | quick menu (theme, language, intro, recents, favourites, collections, random game, store save, card, sound, music, about) | toggle favourite |
+| START | quick menu (theme, language, intro, recents, favourites, search, collections, random game, store save, card, sound, music, about) | toggle favourite |
 | Down | | cheats of the game (1 turns on/off) |
 
 ## Your own themes
@@ -146,7 +156,9 @@ make card       # prepares the card mounted at /Volumes/GAMEGEAR: firmware, miss
   a flash bit that does not program is caught by the checksum.
 - `tools/test_ui.py`: menu sounds, letter jump, 22 favourites (and migration from the old layout), remembered cheats,
   a theme from the card, the About screen.
-- `tools/test_features.py`: background tune (right notes, off from the menu, silent before the game starts), Spanish,
+- `tools/test_cartao.py`: the card tool on its own: which version stays, saves in use and `manter.txt`, nothing lost,
+  descriptions, your cheats, the summary page.
+- `tools/test_features.py`: search, description, play count, screen fades, background tune (right notes, off from the menu, silent before the game starts), Spanish,
   collections, most played, random game, pictures, a 10th cheat patching the ROM, save copies (store, restore into the
   `.srm` and the FRAM, delete), and the stack depth on all those paths.
 - `tools/test_sort.py`: a folder of 400 games shuffled and in order (listing time and order); on macOS it also mounts

@@ -82,6 +82,13 @@ STR = [   # (id, português, inglês, espanhol)
     ('S_NOSRM', 'Jogo sem .srm', 'Game has no .srm', 'Juego sin .srm'),
     ('S_ASKRESTORE', 'Restaurar? 1:SIM', 'Restore? 1:YES', 'Restaurar? 1:SI'),
     ('S_ASKDEL', 'Apagar? 1:SIM', 'Delete? 1:YES', 'Borrar? 1:SI'),
+    ('S_SEARCH', 'Buscar', 'Search', 'Buscar'),
+    ('S_KBHINT', '1:+  2:APAGA  ST:OK', '1:+  2:DEL  ST:FIND', '1:+  2:BORRA  ST:OK'),
+    ('S_NOMATCH', 'Nada encontrado', 'Nothing found', 'Sin resultados'),
+    ('S_DESC', 'DESCRICAO', 'DESCRIPTION', 'DESCRIPCION'),
+    ('S_DESCUP', 'Cima: descricao', 'Up: description', 'Arriba: descripcion'),
+    ('S_DESCHINT', '^v:ROLA    2:VOLTAR', '^v:SCROLL     2:BACK', '^v:MUEVE   2:ATRAS'),
+    ('S_PLAYED', 'Jogado ', 'Played ', 'Jugado '),
 ]
 
 

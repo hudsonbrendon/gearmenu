@@ -63,7 +63,7 @@ if __name__ == '__main__':
     def in_flash(s):
         s.sram[0][:] = PAT_A; name = b'Hook (USA).gg\0'; s.sram[1][:len(name)] = name
     boot(sram=None, pre=in_flash); fr(200)
-    tap('S'); fr(30); tap('D', 5); tap('1'); fr(60); colls = scr()
+    tap('S'); fr(30); tap('D', 6); tap('1'); fr(60); colls = scr()
     tap('D'); tap('1'); fr(60); plat = scr()
     t = 'Mais jogados' in colls and 'Platform' in colls and 'Shooter' in colls and '1991' in colls and 'Fixture Soft' in colls \
         and 'Aladdin' in plat and 'Alex Kidd in Mirac' in plat and 'Columns' not in plat and '(USA' not in plat
@@ -109,7 +109,7 @@ if __name__ == '__main__':
     check(9, 'música cala antes de entregar o console ao jogo', stopped == [0xBF, 0xDF], [hex(v) for v in stopped])
 
     # ---- 10. mais jogados (Columns foi jogado acima) e 11. aleatório
-    keep = s.sram; boot(sram=keep); fr(200); tap('S'); fr(30); tap('D', 5); tap('1'); fr(60); tap('1'); fr(60); top = scr()
+    keep = s.sram; boot(sram=keep); fr(200); tap('S'); fr(30); tap('D', 6); tap('1'); fr(60); tap('1'); fr(60); top = scr()
     check(10, 'mais jogados', 'Mais jogados' in top and 'Columns' in top and top.rstrip().split(' / ')[1].endswith('1'), top[:60])
     tap('2'); fr(40); tap('2'); fr(40)
     picks = set()
@@ -125,6 +125,35 @@ if __name__ == '__main__':
     tap('D', 5); tap('1'); fr(20); tap('2'); fr(30); n = len(s.psg); fr(120)
     tones = [v for _, v in s.psg[n:] if v & 0xF0 in (0xA0, 0xC0)]
     check(12, 'música desligada pelo menu (e guardada)', not tones and s.sram[1][0x3806] & 2, len(tones))
+
+    # ---- 15. busca: teclado na tela, "HOO" acha o Hook; 16. descrição com rolagem; 17. contador de partidas
+    KB = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -&."
+    kb_at = [0]                                                     # o teclado lembra onde o cursor ficou
+    def typ(word):
+        at = kb_at[0]
+        for ch in word:
+            i = KB.index(ch); r0, c0, r1, c1 = at // 10, at % 10, i // 10, i % 10
+            for _ in range(abs(r1 - r0)): tap('D' if r1 > r0 else 'U')
+            for _ in range(abs(c1 - c0)): tap('R' if c1 > c0 else 'L')
+            tap('1'); at = i
+        kb_at[0] = at
+    tap('S'); fr(30); tap('D', 5); tap('1'); fr(60); kbd = scr()
+    typ('HOO'); typed = scr(); tap('S'); fr(400); found = scr()
+    tap('1'); fr(120); hook = scr()
+    check(15, 'busca por nome (teclado na tela)', 'Buscar' in kbd and '> HOO' in typed and 'Hook' in found and 'Hook ' in hook
+          and 'Cima: descricao' in hook, found[:50])
+    tap('U'); fr(60); d0 = scr(); tap('D', 20); fr(20); d1 = scr()
+    check(16, 'descrição: aparece e rola', 'DESCRICAO' in d0 and 'Linha 0 do' in d0 and 'Linha 0 do' not in d1 and 'Linha' in d1, d1[:60])
+    tap('2'); fr(60); tap('2'); fr(60); tap('2'); fr(60)                # volta à lista de resultados e ao teclado
+    tap('2', 3); fr(30); typ('COLU'); tap('S'); fr(400); tap('1'); fr(120); col = scr()
+    check(17, 'contador de partidas na tela do jogo', 'Columns' in col and 'Jogado 1x' in col, col[-80:])
+
+    # ---- 18. transições: a tela escurece ao trocar e volta às cores do tema
+    tap('2'); fr(60); base = bytes(s.vdp.cram[0:8]); seen = set()
+    s.buttons('1'); fr(4); s.buttons('')
+    for _ in range(30): fr(1); seen.add(bytes(s.vdp.cram[0:8]))
+    fr(60)
+    check(18, 'transição suave entre telas', len(seen) >= 3 and bytes(s.vdp.cram[0:8]) == base, len(seen))
 
     lows.append(s.stack_min)
     check(13, 'pilha: folga mínima acima dos dados', min(lows) - data_end >= 48, 'SP mínimo %04X, dados até %04X' % (min(lows), data_end))

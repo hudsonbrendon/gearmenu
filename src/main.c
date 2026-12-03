@@ -2,48 +2,44 @@
 #include "vdp.h"
 #include "fs.h"
 #include "ui.h"
+#include "menu.h"
 
-#define VERSION "0.4"
-#define ROWS 14
-#define T(i) S[lang][i]
+#define VERSION "0.5"
 
-static u8 theme, lang, intro;
+u8 theme, lang, intro;
 static u8 cth[44], n_custom, mounted;           /* tema do cartão em uso: nome (12) + 16 cores */
 static u8 hold2;                                /* botão 2: 1 = apertado, 2 = já serviu de atalho (2 + lado = letra) */
 static u16 cur, top;
 static u16 curs[FS_DEPTH], tops[FS_DEPTH];
-static char cache[ROWS][20];
+char cache[ROWS][20];
 static u8 ctype[ROWS];
-static char nm[82], tmp[82];
-/* buffers só do menu na sobra do bloco de E/S do driver (0xC040-0xC0FF), longe da pilha (ver hw.h) */
-static __at(0xC040) char aux[8];
-static u8 nmlen, mq_pos, mq_wait;
+char nm[82], tmp[82];
+u8 nmlen, mq_pos, mq_wait;
 static u8 cfg[8];
 static u8 covers_on, lw, cv_timer, cv_shown;   /* painel de capa na lista: largura do texto, espera, estado */
 
 static const u16 icons[4] = {T_FOLDER, T_GG, T_SMS, T_SG};
 static const char *const sysname[4] = {"", "Game Gear", "Master System", "SG-1000"};
 
-static void game_screen(void);
 
 /* ------------------------------------------------------------------ utilitários */
-static u8 slen(const char *s) { u8 n = 0; while (s[n]) n++; return n; }
+u8 slen(const char *s) { u8 n = 0; while (s[n]) n++; return n; }
 
-static void strip_ext(char *s) {                /* tira ".gg", ".sms", ".sg" do fim */
+void strip_ext(char *s) {                /* tira ".gg", ".sms", ".sg" do fim */
     u8 n = slen(s), i;
     for (i = 1; i <= 4 && i < n; i++) if (s[n - i] == '.') { s[n - i] = 0; return; }
 }
 
-static char *clean(char *s) {                   /* corta as marcas " (USA)", " [!]"...; devolve o que foi cortado */
+char *clean(char *s) {                   /* corta as marcas " (USA)", " [!]"...; devolve o que foi cortado */
     u8 i;
     for (i = 1; s[i]; i++)
         if (s[i] == ' ' && (s[i + 1] == '(' || s[i + 1] == '[')) { s[i] = 0; return s + i + 1; }
     return s + i;
 }
 
-static void game_label(char *s) { strip_ext(s); clean(s); }     /* "Hook (USA).gg" -> "Hook" */
+void game_label(char *s) { strip_ext(s); clean(s); }     /* "Hook (USA).gg" -> "Hook" */
 
-static char *num(u16 v, char *p) {              /* decimal sem zeros à esquerda; devolve o fim */
+char *num(u16 v, char *p) {              /* decimal sem zeros à esquerda; devolve o fim */
     char b[5];
     u8 n = 0;
     do { b[n++] = '0' + v % 10; v /= 10; } while (v);
@@ -52,15 +48,15 @@ static char *num(u16 v, char *p) {              /* decimal sem zeros à esquerda
     return p;
 }
 
-static char *cat(char *p, const char *s) { while (*s) *p++ = *s++; *p = 0; return p; }
+char *cat(char *p, const char *s) { while (*s) *p++ = *s++; *p = 0; return p; }
 
-static void center(u8 y, const char *s, u8 attr) {
+void center(u8 y, const char *s, u8 attr) {
     u8 n = slen(s);
     fill(0, y, 20, attr & A_BAR);
     txt(n < 20 ? (20 - n) >> 1 : 0, y, s, attr);
 }
 
-static u8 wait_key(u8 mask) {                   /* espera um dos botões de mask; devolve os apertados */
+u8 wait_key(u8 mask) {                   /* espera um dos botões de mask; devolve os apertados */
     u8 k;
     while (keys()) wait();
     key_acc = 0;
@@ -106,9 +102,6 @@ static const char *theme_name(void) { return theme < N_THEMES ? theme_names[them
 /* ------------------------------------------------------------------ lista com rolagem (recentes, coleções, cheats...)
    item(i) escreve o texto da linha em tmp e, à direita, em aux. Devolve o índice escolhido com 1, LIST_BACK com 2 ou
    LIST_START com START; *psel guarda a posição para quando a lista voltar. */
-#define LIST_BACK 0xFFFF
-#define LIST_START 0xFFFE
-typedef void (*item_fn)(u16 i);
 
 static void list_row(u16 i, u16 ltop, u16 sel, item_fn item) {
     u8 y = 2 + (u8)(i - ltop), a = i == sel ? A_BAR : 0, n;
@@ -120,7 +113,7 @@ static void list_row(u16 i, u16 ltop, u16 sel, item_fn item) {
     if (n) txt(20 - n, y, aux, a | A_ACC);
 }
 
-static u16 list_pick(const char *title, u8 hint, u16 n, u16 *psel, item_fn item) {
+u16 list_pick(const char *title, u8 hint, u16 n, u16 *psel, item_fn item) {
     u16 sel = *psel, ltop, old, i;
     u8 k;
     cls();
@@ -154,7 +147,7 @@ static u16 list_pick(const char *title, u8 hint, u16 n, u16 *psel, item_fn item)
     }
 }
 
-static void not_found(void) { center(16, T(S_NOTFOUND), A_ACC); wait_key(K_1 | K_2); }
+void not_found(void) { center(16, T(S_NOTFOUND), A_ACC); wait_key(K_1 | K_2); }
 
 /* ------------------------------------------------------------------ navegador */
 static void bars(void) {
@@ -218,7 +211,7 @@ static void marquee(void) {                     /* nomes maiores que a tela corr
     txtn(0, 15, nm + mq_pos, 20, A_ACC);
 }
 
-static void pic_tiles(u8 x0, u8 y0, u8 w, u8 h) {   /* imagem de w x h tiles (a partir do 320), na paleta 1 */
+void pic_tiles(u8 x0, u8 y0, u8 w, u8 h) {   /* imagem de w x h tiles (a partir do 320), na paleta 1 */
     u8 r, x;
     for (r = 0; r < h; r++) for (x = 0; x < w; x++) tile(x0 + x, y0 + r, 320 + r * w + x, A_BAR);
 }
@@ -288,7 +281,7 @@ static void letter(u8 fwd) {                    /* 2 + direita: 1º item da pró
 }
 
 /* ------------------------------------------------------------------ jogo: tela, capa e carga */
-static void name_line(u8 y, u8 attr) {          /* nome do jogo numa linha: centrado se couber */
+void name_line(u8 y, u8 attr) {          /* nome do jogo numa linha: centrado se couber */
     if (nmlen > 20) txtn(0, y, nm, 20, attr);
     else center(y, nm, attr);
 }
@@ -323,6 +316,7 @@ static void launch(void) {
     fs_play_count();
     music_stop();
 #endif
+    wait();                                     /* termina a entrada suave da tela */
     IO_BAR = vdp_cell(1, by);
     IO_ERRAD = vdp_cell(6, by + 1);             /* "ERRO xx" entre a barra e a mensagem */
     beep_off();
@@ -347,60 +341,13 @@ static void cheats_screen(void) {               /* liga/desliga os cheats do jog
     }
 }
 
-#ifdef FULL
-static void photo_screen(void) {                /* tela de título e foto em jogo, grandes */
-    u8 i = 0, k;
-    for (;;) {
-        cls();
-        fill(0, 0, 20, A_BAR); center(0, T(i ? S_INGAME : S_TITLESCR), A_BAR);
-        fill(0, 17, 20, A_BAR); txt(0, 17, T(S_PHOTOHINT), A_BAR);
-        if (fs_shot(i)) pic_tiles(4, 2, 12, 10);
-        else center(7, T(S_NONE), A_DIM);
-        name_line(14, A_ACC);
-        k = wait_key(K_LEFT | K_RIGHT | K_1 | K_2);
-        if (k & (K_1 | K_2)) return;
-        i ^= 1;
-    }
-}
 
-static u8 cp_n;
-static __at(0xC060) u8 cp_vg[8];
-static __at(0xC068) u16 cp_seq[8];
-
-static void item_copy(u16 i) {
-    if (!i) { cat(cat(tmp, "+ "), T(S_NEWCOPY)); return; }
-    num(cp_seq[i - 1], cat(tmp, T(S_COPY)));
-}
-
-static void copies_screen(void) {               /* guardar, restaurar e apagar cópias do save do jogo escolhido */
-    u16 sel = 0, r;
-    u8 e, m, k;
-    for (;;) {
-        cp_n = fs_copies(cp_vg, cp_seq);
-        r = list_pick(T(S_COPIES), S_COPYHINT, cp_n + 1, &sel, item_copy);
-        if (r == LIST_BACK) return;
-        if (r == LIST_START && !sel) continue;
-        if (!sel) {
-            e = fs_copy_store(cp_n ? cp_seq[0] + 1 : 1);
-            m = e == 0 ? S_COPIED : e == 1 ? S_NOSPACE : e == 2 ? S_NOSRM : S_STOREFAIL;
-        } else {
-            center(16, T(r == LIST_START ? S_ASKDEL : S_ASKRESTORE), A_ACC);
-            k = wait_key(K_1 | K_2);
-            if (k & K_2) continue;
-            if (r == LIST_START) { e = fs_copy_delete(cp_vg[sel - 1]); m = e ? S_STOREFAIL : S_DELETED; sel = 0; }
-            else { e = fs_copy_restore(cp_vg[sel - 1]); m = e == 0 ? S_RESTORED : e == 2 ? S_NOSRM : S_STOREFAIL; }
-        }
-        center(16, T(m), A_ACC);
-        wait_key(K_1 | K_2);
-    }
-}
-#endif
-
-static void game_screen(void) {                 /* para o jogo escolhido com fs_pick / fs_pick_slot / fs_pick_entry */
+void game_screen(void) {                 /* para o jogo escolhido com fs_pick / fs_pick_slot / fs_pick_entry */
     static __at(0xC090) char yr[6];
     static __at(0xC098) char genre[17];
     static __at(0xC0B0) char pub[25];
-    u8 t = fs_game_type(), k, cover, w, y, r, nch, users = 0, ph = 0, cp = 0;
+    u8 t = fs_game_type(), k, cover, w, y, r, nch, users = 0, ph = 0, cp = 0, ds = 0;
+    u16 played = 0;
     const char *g = fs_game_name();
     char *p, *tags;
     for (k = 0; k < 80 && g[k]; k++) nm[k] = g[k];
@@ -423,6 +370,8 @@ static void game_screen(void) {                 /* para o jogo escolhido com fs_
 #ifdef FULL
     ph = fs_has_shots();
     cp = fs_copies_ok();
+    ds = fs_desc() != 0;
+    played = fs_play_get();
 #endif
     for (;;) {
         cls();
@@ -440,16 +389,18 @@ static void game_screen(void) {                 /* para o jogo escolhido com fs_
         txtn(0, 9, pub, w, A_DIM);
         if (users == 1) txtn(0, 10, T(S_PLAYER1), w, A_DIM);
         else if (users > 1) { cat(num(users, tmp), T(S_PLAYERS)); txtn(0, 10, tmp, w, A_DIM); }
+        if (played) { *cat(num(played, cat(tmp, T(S_PLAYED))), "x") = 0; txt(0, 11, tmp, A_DIM); }
         if (nch) txt(0, 13, T(S_CHTDOWN), fs_cheat_mask ? A_ACC : A_DIM);
         if (ph) txt(0, 14, T(S_PHOTOS), A_DIM);
         if (cp) txt(0, 15, T(S_COPYDOWN), A_DIM);
+        if (ds) txt(0, 16, T(S_DESCUP), A_DIM);
         fill(0, 17, 20, A_BAR); txt(0, 17, T(S_GAMEHINT), A_BAR);
         r = fs_fav_is();
         for (;;) {
             txtn(0, 12, r == 2 ? T(S_FAVFULL) : r ? T(S_ISFAV) : (demo ? "" : T(S_FAVHINT)), 20, r ? A_ACC : A_DIM);
-            k = wait_key(K_1 | K_2 | K_START | K_DOWN | K_LEFT | K_RIGHT);
+            k = wait_key(K_1 | K_2 | K_START | K_UP | K_DOWN | K_LEFT | K_RIGHT);
             if (k & (K_1 | K_2)) break;
-            if (((k & K_DOWN) && nch) || ((k & K_RIGHT) && ph) || ((k & K_LEFT) && cp)) break;
+            if (((k & K_DOWN) && nch) || ((k & K_RIGHT) && ph) || ((k & K_LEFT) && cp) || ((k & K_UP) && ds)) break;
             if ((k & K_START) && !demo) r = fs_fav_toggle();
         }
         if (k & K_1) { launch(); return; }
@@ -457,13 +408,13 @@ static void game_screen(void) {                 /* para o jogo escolhido com fs_
         if (k & K_DOWN) { cheats_screen(); fs_cheat_store(); }
 #ifdef FULL
         else if (k & K_RIGHT) photo_screen();
+        else if (k & K_UP) desc_screen();
         else copies_screen();
 #endif
     }
 }
 
 /* ------------------------------------------------------------------ recentes, favoritos, mais jogados, coleções */
-static __at(0xC048) u8 lst[24];                 /* atalhos válidos (até 22) ou mais jogados (até 24) da lista aberta */
 
 static void item_slot(u16 i) { fs_slot_name(lst[i], tmp, 60); game_label(tmp); }
 
@@ -479,59 +430,11 @@ static void slots_screen(u8 base, u8 count, u8 title) {     /* recentes (0, 8) o
     }
 }
 
-#ifdef FULL
-static u16 cl_first;
-static __at(0xC078) char cl_name[24];
-
-static void item_top(u16 i) { num(fs_top_name(lst[i], tmp, 60), aux); game_label(tmp); }
-static void item_entry(u16 i) { fs_entry_name(cl_first + i, tmp, 60); game_label(tmp); }
-static void item_coll(u16 i) {
-    const u8 *c;
-    u8 n;
-    if (!i) { cat(tmp, T(S_MOSTPLAYED)); return; }
-    c = fs_coll(i - 1);
-    for (n = 0; n < 21 && c[n]; n++) tmp[n] = c[n];
-    tmp[n] = 0;
-    num(CL_COUNT(c), aux);
-}
-
-static void colls_screen(void) {                /* "Mais jogados" e as coleções do cartão (gênero, ano, empresa) */
-    u16 sel = 0, gsel, r, nc = fs_colls(), cnt;
-    const u8 *c;
-    u8 i;
-    for (;;) {
-        r = list_pick(T(S_COLL), S_LISTHINT, nc + 1, &sel, item_coll);
-        if (r == LIST_BACK) return;
-        if (r == LIST_START) continue;
-        gsel = 0;
-        if (!r) {
-            for (;;) {
-                cnt = fs_top(lst);
-                r = list_pick(T(S_MOSTPLAYED), S_LISTHINT, cnt, &gsel, item_top);
-                if (r == LIST_BACK) break;
-                if (r == LIST_START) continue;
-                if (fs_pick_top(lst[r])) not_found(); else game_screen();
-            }
-            continue;
-        }
-        c = fs_coll(r - 1);
-        for (i = 0; i < 21 && c[i]; i++) cl_name[i] = c[i];
-        cl_name[i] = 0;
-        cl_first = CL_FIRST(c); cnt = CL_COUNT(c);
-        for (;;) {
-            r = list_pick(cl_name, S_LISTHINT, cnt, &gsel, item_entry);
-            if (r == LIST_BACK) break;
-            if (r == LIST_START) continue;
-            if (fs_pick_entry(cl_first + r)) not_found(); else game_screen();
-        }
-    }
-}
-#endif
 
 /* ------------------------------------------------------------------ menu rápido */
 #ifdef FULL
-#define M_ROWS 12
-static const u8 menu_ids[M_ROWS] = {S_THEME, S_LANG, S_INTRO, S_RECENT, S_FAV, S_COLL, S_RANDOM, S_STORE, S_CARD,
+#define M_ROWS 13
+static const u8 menu_ids[M_ROWS] = {S_THEME, S_LANG, S_INTRO, S_RECENT, S_FAV, S_SEARCH, S_COLL, S_RANDOM, S_STORE, S_CARD,
                                     S_SOUND, S_MUSIC, S_ABOUT};
 #else
 #define M_ROWS 9                                /* como sistema: no lugar da abertura, o jogo já gravado */
@@ -617,6 +520,7 @@ static void quick_menu(void) {
         } else if (id == S_ABOUT) { about(); menu_draw(sel); }
 #ifdef FULL
         else if (id == S_COLL) { colls_screen(); menu_draw(sel); }
+        else if (id == S_SEARCH) { search_screen(); menu_draw(sel); }
         else if (id == S_RANDOM) {
             if (fs_random()) center(M_MSG, T(S_NONE), A_ACC);
             else { game_screen(); menu_draw(sel); }

@@ -88,7 +88,7 @@ if __name__ == '__main__':
     tap('2'); fr(60); tap('S'); fr(30); tap('L'); fr(20)
     named = 'Teste' in scr(); got = cram(s); tap('2'); fr(40)
     keep = s.sram; s = boot(sram=keep); fr(330)
-    check(8, 'tema do cartão (themes.gmc)', named and got == want[0:8] + want[16:24] and keep[1][0x3803] == 8 and cram(s) == got, (named, keep[1][0x3803]))
+    check(8, 'tema do cartão (themes.gmc)', named and got == want[0:8] + want[16:24] and keep[1][0x3803] == 12 and cram(s) == got, (named, keep[1][0x3803]))
 
     # ---- Sobre com o logotipo, e som desligado pelo menu
     tap('S'); fr(30); tap('U'); tap('1'); fr(30)          # Sobre é o último item do menu
@@ -100,5 +100,12 @@ if __name__ == '__main__':
     beeps = [v for _, v in s.psg[n:] if v & 0x80 and not v & 0x60]
     check(10, 'som desligado pelo menu', off and not beeps and keep[1][0x3806] == 1, (beeps, keep[1][0x3806]))
     check(11, 'nenhuma escrita rápida demais para o vídeo real', not s.vdp_fast, s.vdp_fast[:3])
+    import re                                                       # as cores dos temas no ROM são as do fonte
+    src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'themes.c')).read()
+    body = src[src.index('const u16 themes'):src.index('};', src.index('const u16 themes'))]
+    body = body.replace('ICONS', re.search(r'#define ICONS (.*)', src).group(1))
+    cols = [(int(b) << 8) | (int(g) << 4) | int(r) for r, g, b in re.findall(r'C\((\d+), (\d+), (\d+)\)', body)]
+    check(12, 'cores dos temas no ROM iguais às do fonte (SDCC com cores sem azul)', b''.join(v.to_bytes(2, 'little') for v in cols) in rom,
+          '%d cores' % len(cols))
     os.remove(work)
     print('RESULTADO:', 'OK' if ok else 'FALHOU'); sys.exit(0 if ok else 1)

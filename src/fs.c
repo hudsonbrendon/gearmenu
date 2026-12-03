@@ -669,6 +669,13 @@ u16 fs_top_name(u8 rec, char *out, u8 max) {            /* nome do registro e n�
 }
 
 u8 fs_pick_top(u8 rec) { if (demo) return 1; mp_io(rec, 0); return pick_slot(); }
+
+u16 fs_play_get(void) {                                 /* partidas do jogo escolhido */
+    u8 i;
+    if (demo) return 0;
+    for (i = 0; i < MP_N; i++) { mp_io(i, 0); if (slot_is_game()) return MP_COUNT; }
+    return 0;
+}
 #endif
 
 /* ------------------------------------------------------------------ pacotes (capas e cheats)
@@ -682,12 +689,14 @@ u8 fs_pick_top(u8 rec) { if (demo) return 1; mp_io(rec, 0); return pick_slot(); 
 #define PK_SHOTS 4
 #define PK_COLLS 5
 #define PK_SAVES 6
-#define PK_N 7
-static u8 pack_tab[PK_N][8 * 6];
+#define PK_DESC 7
+#define PK_N 8
+#define PK_FRAGS 6                                      /* extensões por pacote (o cartao.py os grava inteiros de uma vez) */
+static u8 pack_tab[PK_N][PK_FRAGS * 6];
 static u8 pack_state[PK_N];                             /* 0 = ainda não procurou, 1 = há pacote, 2 = não há */
 static u16 pack_count[PK_N];
-static const char *const pack_file[PK_N] = {"covers.gmc", "cheats.gmc", "info.gmc", "themes.gmc", "shots.gmc", "colls.gmc", "saves.gmc"};
-static const u8 pack_sig[PK_N][2] = {{'V', 2}, {'H', 2}, {'I', 1}, {'T', 1}, {'P', 1}, {'L', 1}, {'S', 1}};      /* 4ª letra e versão */
+static const char *const pack_file[PK_N] = {"covers.gmc", "cheats.gmc", "info.gmc", "themes.gmc", "shots.gmc", "colls.gmc", "saves.gmc", "desc.gmc"};
+static const u8 pack_sig[PK_N][2] = {{'V', 2}, {'H', 2}, {'I', 1}, {'T', 1}, {'P', 1}, {'L', 1}, {'S', 1}, {'D', 1}};      /* 4ª letra e versão */
 
 static u32 pack_lba(u8 k, u16 sec) {
     u8 *p = pack_tab[k];
@@ -700,7 +709,7 @@ static void pack_open(u8 k) {
     pack_state[k] = 2;
     if (!find(root_clus, "GEARMENU", &d, &size)) return;
     if (!find(d, pack_file[k], &c, &size) || size < 1024 || size > 0x1000000) return;
-    if (!extents(c, (u16)(size >> 9), pack_tab[k], 8)) return;
+    if (!extents(c, (u16)(size >> 9), pack_tab[k], PK_FRAGS)) return;
     if (rd(pack_lba(k, 0))) return;
     if (SECBUF[0] != 'G' || SECBUF[1] != 'M' || SECBUF[2] != 'C' || SECBUF[3] != pack_sig[k][0] || SECBUF[4] != pack_sig[k][1]) return;
     pack_count[k] = *(u16 *)(SECBUF + 8);
@@ -864,6 +873,22 @@ u8 fs_pick_entry(u16 e) {                               /* escolhe o jogo do reg
     g_type = name_type(game_name);
     if (g_type == FT_NONE || !find(d, game_name, &g_clus, &g_size)) return 1;
     return 0;
+}
+
+u16 fs_all_games(void) { return fs_colls() ? cl_games : 0; }
+
+/* descrição (GEARMENU/desc.gmc): 4 setores por jogo, 25 linhas de 20 letras por setor (já quebradas no computador);
+   o nº de linhas fica nos bytes 500-501 do 1º setor */
+static u16 ds_rec;
+u16 fs_desc(void) {
+    ds_rec = pack_find(PK_DESC, 4);
+    if (!ds_rec || rd(pack_lba(PK_DESC, ds_rec))) return 0;
+    return *(u16 *)(SECBUF + 500);
+}
+
+const char *fs_desc_line(u16 i) {
+    if (rd(pack_lba(PK_DESC, ds_rec + i / 25))) return "";
+    return (const char *)SECBUF + (i % 25) * 20;
 }
 
 u8 fs_random(void) {                                    /* um jogo qualquer do cartão; 0 = achou */

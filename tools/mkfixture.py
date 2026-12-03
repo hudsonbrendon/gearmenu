@@ -31,7 +31,7 @@ def cheats(data):                    # com comparação na página 0, com compar
 
 def build(out, packs=False, extra=()):
     out = Path(out); shutil.rmtree(out, ignore_errors=True); (out / 'SAVE').mkdir(parents=True)
-    recs, chts, infos, shots, games = {}, {}, {}, {}, []
+    recs, chts, infos, shots, games, descs = {}, {}, {}, {}, [], {}
     for n, (rel, kb) in enumerate(GAMES):
         p = out / rel; p.parent.mkdir(exist_ok=True); data = rom(rel, kb); p.write_bytes(data)
         (out / 'SAVE' / (p.stem + '.srm')).write_bytes(bytes(16384))
@@ -44,11 +44,13 @@ def build(out, packs=False, extra=()):
             if n == 1:                   # Columns: 10 cheats, para a lista de dois setores e a rolagem
                 ch += [('Extra %d' % k, [(0x0400 + k, data[0x0400 + k] ^ 0x11, 0, 0)]) for k in range(8)]
             chts[h] = cartao.cheat_record(ch)
+        if n == 2: descs[h] = cartao.desc_record(' '.join('Linha %d do texto de teste.' % k for k in range(60)))
+        if n == 0: descs[h] = cartao.desc_record('Texto curto.\n\nSegundo paragrafo.')
         if n in (0, 2):                  # fotos: Aladdin só a tela de título, Hook as duas
             shots[h] = cartao.shot_record(picture(p.name, 160, 144, 'T')) + \
                 (cartao.shot_record(picture(p.name, 160, 144, 'J')) if n == 2 else cartao.shot_record(None))
     if packs:
-        cartao.write_packs(out / 'GEARMENU', recs, chts, infos, shots, cartao.colls_pack(games))
+        cartao.write_packs(out / 'GEARMENU', recs, chts, infos, shots, cartao.colls_pack(games), descs)
         (out / 'GEARMENU' / 'themes.gmc').write_bytes(cartao.themes_pack(THEME))
         (out / 'GEARMENU' / 'saves.gmc').write_bytes(cartao.saves_container())
     for e in extra: shutil.copy(e, out / Path(e).name)

@@ -81,6 +81,10 @@ const u8 *fs_coll(u16 i);       /* registro da coleção i: nome (22), tipo, -, 
 void fs_entry_name(u16 e, char *out, u8 max);
 u8 fs_pick_entry(u16 e);
 u8 fs_random(void);
+u16 fs_all_games(void);         /* nº de jogos no colls.gmc (lista de todos) */
+u16 fs_desc(void);              /* nº de linhas da descrição do jogo escolhido (0 = não há) */
+const char *fs_desc_line(u16 i);    /* linha i (20 letras, sem 0 no fim) */
+u16 fs_play_get(void);          /* partidas do jogo escolhido */
 u8 fs_copies_ok(void);
 u8 fs_copies(u8 *vg, u16 *seq); /* cópias de save do jogo escolhido (vagas e números), mais nova primeiro */
 u8 fs_copy_store(u16 seq);      /* 0 ok, 1 sem vaga, 2 sem .srm, 3 erro */

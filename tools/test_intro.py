@@ -34,6 +34,7 @@ if __name__ == '__main__':
     corr = float(a @ b) / (np.linalg.norm(a) * np.linalg.norm(b))
     import collections
     per = collections.Counter(y - x for x, y in zip(ch0, ch0[1:])).most_common(2)
+    for _ in range(150): s.frame()                  # o logo do Gear Menu, com as transições, e então a lista
     txt = ' / '.join(r.strip() for r in s.text(base=0) if r.strip(' .'))
     print('amostras tocadas: %d | período %s | correlação com o áudio capturado: %.4f' % (len(ch0), per, corr))
     print('escritas rápidas demais no VDP: %d | depois da abertura: %s' % (len(s.vdp_fast), txt[:50]))

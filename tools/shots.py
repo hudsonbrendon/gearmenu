@@ -29,7 +29,7 @@ if __name__ == '__main__':
     if gif: tap('R'); fr(70)                                      # e em jogo
     tap('2'); fr(50)
     if gif: fr(30); tap('D'); fr(50); tap('1'); fr(40); tap('2'); fr(50)      # cheats: liga o 1º e volta
-    tap('2'); fr(60); tap('S'); fr(30); tap('D', 5, rest=16); tap('1'); fr(70)
+    tap('2'); fr(60); tap('S'); fr(30); tap('D', 6, rest=16); tap('1'); fr(70)
     shots.append(s.shot(scale=2))                                 # coleções
     if gif: tap('D'); tap('1'); fr(70)                            # abre a 1ª
     tap('2'); fr(40)

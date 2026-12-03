@@ -11,14 +11,20 @@
   - GEARMENU/cheats.gmc: até 16 códigos Game Genie por jogo, os seus (GEARMENU/cheats.txt) primeiro. Códigos Action
     Replay mexem na RAM e não podem ser aplicados por uma fita: ficam de fora;
   - GEARMENU/themes.txt -> themes.gmc (temas feitos por você) e a prévia deles em GEARMENU/temas.png;
-  - GEARMENU/saves.gmc: 64 vagas para cópias de save, criado uma vez e nunca sobrescrito.
+  - GEARMENU/saves.gmc: 64 vagas para cópias de save, criado uma vez e nunca sobrescrito;
+  - GEARMENU/desc.gmc: a descrição de cada jogo (em inglês, da base aberta do LaunchBox);
+  - tira do cartão as versões repetidas de um mesmo jogo (betas, protótipos, outras regiões e revisões), deixando a
+    principal. As outras vão para ~/Documents/Backups/GameGear-versoes/, não são apagadas; uma versão com save em uso
+    fica, e GEARMENU/manter.txt lista as que você quer manter mesmo assim;
+  - GEARMENU/painel.html: resumo do cartão (o que tem, o que falta, o que saiu, avisos, histórico dos saves).
 
 Identifica cada ROM pelo CRC32 nas listas No-Intro do libretro-database e busca as imagens no libretro-thumbnails.
 Tudo fica em cache; nenhuma ROM sai do computador.
 
-uso: cartao.py RAIZ_DO_CARTAO [--sem-capas] [--sem-ordenar] [--offline]
+uso: cartao.py RAIZ_DO_CARTAO [--sem-capas] [--sem-ordenar] [--manter-versoes] [--offline] [--painel PASTA_DOS_BACKUPS]
 """
-import concurrent.futures, configparser, json, os, re, struct, sys, urllib.parse, urllib.request, zlib
+import base64, concurrent.futures, configparser, datetime, html, json, os, re, shutil, struct, sys, textwrap, unicodedata
+import urllib.parse, urllib.request, xml.etree.ElementTree as ET, zipfile, zlib
 from pathlib import Path
 from PIL import Image
 
@@ -364,6 +370,175 @@ def other_versions(name, idx):
     c = [n for n in idx.get(name.split(' (')[0].lower(), []) if n != name]
     return sorted(c, key=lambda n: (bool(odd.search(n)), 'USA' not in n and 'World' not in n, n))
 
+# ---------------------------------------------------------------- descrições (LaunchBox)
+LB_URL = 'https://gamesdb.launchbox-app.com/Metadata.zip'
+LB_PLAT = {'gg': 'Sega Game Gear', 'sms': 'Sega Master System', 'sg': 'Sega SG-1000'}
+DESC_LINES = 100                                      # 4 setores de 25 linhas de 20 letras
+
+def norm_title(s):
+    """Nome comparável entre bases: minúsculas, 'Jungle Book, The' = 'The Jungle Book', só letras e números."""
+    s = s.split(' (')[0].split(' [')[0].strip().lower().replace('&', ' and ')
+    m = re.match(r'(.*), (the|a|an)$', s)
+    if m: s = m.group(2) + ' ' + m.group(1)
+    return re.sub(r'[^a-z0-9]', '', s)
+
+def launchbox(offline):
+    """{plataforma: {título normalizado: jogo}} das plataformas Sega de 8 bits (baixa ~110 MB uma vez e guarda só estas)."""
+    small = CACHE / 'launchbox-sega8.json'
+    if not small.exists():
+        big = CACHE / 'launchbox-Metadata.zip'
+        if not big.exists():
+            if offline: return {}
+            print('  baixando a base de descrições do LaunchBox (~110 MB, uma vez só)...', flush=True)
+            data = fetch(LB_URL)
+            if not data: return {}
+            big.parent.mkdir(parents=True, exist_ok=True); big.write_bytes(data)
+        games, alts, depth = {}, [], 0
+        with zipfile.ZipFile(big) as z, z.open('Metadata.xml') as f:
+            for ev, el in ET.iterparse(f, events=('start', 'end')):
+                if ev == 'start': depth += 1; continue
+                depth -= 1
+                if depth != 1: continue
+                if el.tag == 'Game' and (el.findtext('Platform') or '') in LB_PLAT.values():
+                    d = {c.tag: c.text for c in el}
+                    games.setdefault(d['Platform'], []).append({k: d.get(k) for k in ('DatabaseID', 'Name', 'Overview')})
+                elif el.tag == 'GameAlternateName': alts.append({c.tag: c.text for c in el})
+                el.clear()
+        ids = {g['DatabaseID'] for v in games.values() for g in v}
+        small.write_text(json.dumps({'games': games, 'alts': [a for a in alts if a.get('DatabaseID') in ids]}))
+    data = json.loads(small.read_text()); out = {}
+    plat_of = {}
+    for plat, gs in data['games'].items():
+        d = out.setdefault(plat, {})
+        for g in gs:
+            plat_of[g['DatabaseID']] = plat
+            if g.get('Overview'): d.setdefault(norm_title(g['Name']), g)
+    byid = {g['DatabaseID']: g for v in data['games'].values() for g in v}
+    for a in data['alts']:                            # nomes alternativos (outras regiões)
+        g = byid.get(a.get('DatabaseID'))
+        if g and g.get('Overview') and a.get('AlternateName'):
+            out[plat_of[g['DatabaseID']]].setdefault(norm_title(a['AlternateName']), g)
+    return out
+
+def ascii_text(s):
+    for a, b in (('’', "'"), ('‘', "'"), ('“', '"'), ('”', '"'), ('—', '-'), ('–', '-'), ('…', '...')):
+        s = s.replace(a, b)
+    return ''.join(c for c in unicodedata.normalize('NFKD', s) if 32 <= ord(c) < 127 or c == '\n')
+
+def desc_record(text):
+    """Texto -> 2048 bytes: linhas de 20 letras quebradas por palavra, 25 por setor; nº de linhas nos bytes 500-501."""
+    lines = []
+    for para in re.split(r'\n\s*\n', ascii_text(text).strip()):
+        para = ' '.join(para.split())
+        if para:
+            if lines: lines.append('')
+            lines += textwrap.wrap(para, 20, break_long_words=True)
+    if len(lines) > DESC_LINES: lines = lines[:DESC_LINES - 1] + ['(...)']
+    out = b''
+    for s in range(4):
+        part = lines[s * 25:(s + 1) * 25]
+        sec = b''.join(l.encode().ljust(20, b' ') for l in part).ljust(500, b' ')
+        sec += struct.pack('<H', len(lines) if not s else 0)
+        out += sec.ljust(512, b'\0')
+    return out
+
+# ---------------------------------------------------------------- versões repetidas
+BAD_TAG = re.compile(r'\((Beta|Proto|Sample|Demo|Hack|Pirate|Unl|Program|Kiosk|Debug|Promo|Test|Alt)[^)]*\)'
+                     r'|\[(b|h|t|a|o|f|p)[^\]]*\]', re.I)
+REGIONS = ['World', 'USA, Europe', 'UE', 'USA, Europe, Brazil', 'USA', 'U', 'Europe', 'E', 'Brazil', 'B',
+           'Japan, USA', 'Japan, Europe', 'Japan', 'J']
+MANTER_TEMPLATE = """# Versoes que voce quer manter no cartao, mesmo repetidas (o cartao.py deixa so a principal de cada jogo).
+# Um nome de arquivo por linha, igual esta na pasta de versoes removidas (~/Documents/Backups/GameGear-versoes/).
+# Para trazer uma de volta: copie o arquivo para a pasta do jogo no cartao e escreva o nome aqui.
+"""
+
+def version_rank(name):
+    """Menor = melhor: versão de loja, região (mundial e EUA/Europa primeiro), revisão mais nova, dump verificado."""
+    stem = name.rsplit('.', 1)[0]
+    tags = re.findall(r'\(([^)]*)\)', stem)
+    region = REGIONS.index(tags[0]) if tags and tags[0] in REGIONS else len(REGIONS)
+    rev = 0.0
+    for tg in tags:
+        m = re.fullmatch(r'(?:Rev|v|V)\s*([0-9]+(?:\.[0-9]+)?)', tg.strip())
+        if m: rev = max(rev, float(m.group(1)))
+    return (bool(BAD_TAG.search(stem)), region, -rev, '[!]' not in stem, len(stem))
+
+def srm_used(p):
+    try: return any(p.read_bytes())
+    except OSError: return False
+
+def prune_versions(root, files, dest, keep):
+    """Deixa no cartão só a versão principal de cada título (por pasta). As outras vão para `dest` (com o .srm vazio delas).
+    Devolve (movidos [(caminho, a que ficou)], mantidos por ter save, mantidos por manter.txt)."""
+    groups = {}
+    for p in files: groups.setdefault((str(p.parent), label(p.name).lower()), []).append(p)
+    moved, by_save, by_list = [], [], []
+    for k in sorted(groups):
+        ps = sorted(groups[k], key=lambda p: version_rank(p.name))
+        for p in ps[1:]:
+            srm = root / 'SAVE' / (p.stem + '.srm')
+            if p.name.lower() in keep: by_list.append(p.name); continue
+            if srm_used(srm): by_save.append(p.name); continue
+            rel = p.relative_to(root); (dest / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(p), str(dest / rel))
+            if srm.exists():
+                (dest / 'SAVE').mkdir(parents=True, exist_ok=True); shutil.move(str(srm), str(dest / 'SAVE' / srm.name))
+            moved.append((str(rel), ps[0].name))
+    return moved, by_save, by_list
+
+# ---------------------------------------------------------------- painel
+PAGE = """<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cartão do Gear Menu</title><style>
+:root{--bg:#f6f6f3;--fg:#1c1c1c;--dim:#6b6b6b;--card:#fff;--line:#e2e2dc;--acc:#0060a8}
+@media (prefers-color-scheme:dark){:root{--bg:#121417;--fg:#e9e9e6;--dim:#9a9ea5;--card:#1b1e22;--line:#2b2f35;--acc:#5aa9e6}}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 -apple-system,system-ui,sans-serif}
+main{max-width:880px;margin:0 auto;padding:24px 16px 48px}h1{margin:0 0 4px}h2{margin:32px 0 8px;font-size:18px}
+.dim{color:var(--dim)}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:16px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
+.tile b{display:block;font-size:24px;color:var(--acc)}.tile span{color:var(--dim);font-size:13px}
+ul{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 10px 10px 30px;margin:0}
+li{margin:2px 0}img{max-width:100%;border-radius:10px}
+</style></head><body><main>
+<h1>Cartão do Gear Menu</h1><p class="dim">Atualizado em {when} · {free:.1f} GB livres de {total:.1f} GB</p>
+<div class="grid">{tiles}</div>
+<h2>Saíram do cartão nesta atualização (versões repetidas)</h2>{moved}
+<h2>Versões repetidas que ficaram</h2>{kept}
+<h2>Jogos sem capa</h2>{no_cover}
+<h2>Jogos sem descrição</h2>{no_desc}
+<h2>Avisos do cheats.txt</h2>{warn}
+{img}
+<h2>Histórico dos saves</h2>{hist}
+<p class="dim">As versões que saíram ficam em ~/Documents/Backups/GameGear-versoes/. Para manter alguma no cartão,
+escreva o nome dela em GEARMENU/manter.txt.</p>
+</main></body></html>"""
+
+def painel(gm, root, stats, backups):
+    """GEARMENU/painel.html (e uma cópia na pasta dos backups): o estado do cartão numa página só."""
+    e = html.escape
+    def ul(items, empty='nada'):
+        return '<ul>' + ''.join('<li>%s</li>' % e(i) for i in items) + '</ul>' if items else '<p class="dim">%s</p>' % empty
+    img = ''
+    if (gm / 'temas.png').exists():
+        img = '<h2>Seus temas</h2><img alt="Prévia dos temas" src="data:image/png;base64,%s">' % base64.b64encode((gm / 'temas.png').read_bytes()).decode()
+    hist = []
+    if backups and Path(backups).is_dir():
+        for d in sorted(Path(backups).glob('2*'), reverse=True)[:30]:
+            n = len(list((d / 'SAVE').glob('*.srm'))) if (d / 'SAVE').is_dir() else 0
+            when = datetime.datetime.strptime(d.name, '%Y%m%d-%H%M%S').strftime('%d/%m/%Y %H:%M')
+            hist.append('%s (%d saves%s)' % (when, n, ', cópias de save' if (d / 'saves.gmc').exists() else ''))
+    u = shutil.disk_usage(root)
+    fields = {'when': datetime.datetime.now().strftime('%d/%m/%Y %H:%M'), 'free:.1f': '%.1f' % (u.free / 1e9),
+              'total:.1f': '%.1f' % (u.total / 1e9),
+              'tiles': ''.join('<div class="tile"><b>%s</b><span>%s</span></div>' % (e(str(v)), e(k)) for k, v in stats['nums']),
+              'moved': ul(['%s (fica: %s)' % m for m in stats['moved']]),
+              'kept': ul(['%s (tem save em uso)' % n for n in stats['by_save']] + ['%s (manter.txt)' % n for n in stats['by_list']]),
+              'no_cover': ul(stats['no_cover']), 'no_desc': ul(stats['no_desc']), 'warn': ul(stats['warn']), 'img': img,
+              'hist': ul(hist, 'sem backups ainda')}
+    page = PAGE
+    for k, v in fields.items(): page = page.replace('{%s}' % k, v)      # o CSS também usa chaves: nada de format()
+    (gm / 'painel.html').write_text(page)
+    if backups: Path(backups).mkdir(parents=True, exist_ok=True); (Path(backups) / 'painel.html').write_text(page)
+
 # ---------------------------------------------------------------- principal
 def main(argv):
     root = Path(argv[1]); offline = '--offline' in argv
@@ -376,11 +551,20 @@ def main(argv):
         s = save / (p.stem + '.srm')
         if not s.exists(): s.write_bytes(bytes(16384)); made += 1
     print('%d jogos; %d saves criados (os que já existiam não foram tocados)' % (len(files), made))
+    gm = root / 'GEARMENU'; gm.mkdir(exist_ok=True)
+    mf = gm / 'manter.txt'
+    if not mf.exists(): mf.write_text(MANTER_TEMPLATE)
+    keep = {l.strip().lower() for l in mf.read_text(errors='replace').splitlines() if l.strip() and not l.startswith('#')}
+    moved = by_save = by_list = []
+    if '--manter-versoes' not in argv:
+        moved, by_save, by_list = prune_versions(root, files, Path.home() / 'Documents/Backups/GameGear-versoes', keep)
+        print('versões repetidas: %d saíram do cartão (guardadas no Mac), %d ficaram por ter save, %d por manter.txt'
+              % (len(moved), len(by_save), len(by_list)))
+        files = list(roms(root))
     if '--sem-ordenar' not in argv:
         n = sort_dirs(root)
         print('pastas de jogos em ordem alfabética no cartão: %s' % ('já estavam' if not n else '%d regravada(s)' % n))
         files = list(roms(root))
-    gm = root / 'GEARMENU'; gm.mkdir(exist_ok=True)
     tf = gm / 'themes.txt'
     if not tf.exists(): tf.write_text(THEME_TEMPLATE)
     pack = themes_pack(tf.read_text(errors='replace'))
@@ -400,7 +584,7 @@ def main(argv):
     for w in warn: print('  aviso (cheats.txt):', w)
     if '--sem-capas' in argv: return
     dats = {}; tidx = {}; recs = {}; missing = []; chts = {}; cidx = {}; hits = total = 0; metas = {}; infos = {}
-    shots = {}; games = []; jobs = []
+    shots = {}; games = []; jobs = []; descs = {}; no_desc = []; lb = launchbox(offline)
     for n, p in enumerate(files):
         key, title = SYS[p.suffix.lower()]
         if key not in dats: dats[key] = dat(key, title, offline); tidx[key] = title_index(dats[key].values())
@@ -413,6 +597,10 @@ def main(argv):
         m = metas[key].get(crc, {})
         if m: infos.setdefault(h, info_record(m, name))
         games.append(('/'.join(p.relative_to(root).parts), m))
+        lbp = lb.get(LB_PLAT[key], {})
+        lbg = next((lbp[norm_title(c)] for c in (name, p.stem) if norm_title(c) in lbp), None)
+        if lbg: descs.setdefault(h, desc_record(lbg['Overview']))
+        else: no_desc.append(p.name)
         if key not in cidx: cidx[key] = cheat_index(key, title, offline)
         ch = mine.get(p.stem.lower(), []) + cheats_for(key, title, name, cidx[key], offline)
         if ch:
@@ -442,13 +630,20 @@ def main(argv):
         for h, pair in ex.map(shot_pair, jobs):
             if pair[0][24] or pair[1][24]: shots.setdefault(h, pair[0] + pair[1])
     colls = colls_pack(games)
-    write_packs(gm, recs, chts, infos, shots, colls)
+    write_packs(gm, recs, chts, infos, shots, colls, descs)
     print('%d jogos com informações (ano, gênero, empresa)' % len(infos))
     print('%d coleções (gênero, ano, empresa)' % struct.unpack_from('<H', colls, 8)[0])
     print('%d jogos com cheats Game Genie (%d com os seus); códigos com comparação que batem com a ROM: %d de %d'
           % (len(chts), len(mine), hits, total))
     print('%d capas no pacote (%d KB); sem capa: %d %s' % (len(recs), (1024 + 2048 * len(recs)) // 1024, len(missing), missing[:6]))
     print('%d jogos com fotos (%d KB)' % (len(shots), 8 * len(shots)))
+    print('%d jogos com descrição; sem: %d' % (len(descs), len(no_desc)))
+    bk = argv[argv.index('--painel') + 1] if '--painel' in argv else None
+    painel(gm, root, {'nums': [('jogos', len(files)), ('com capa', len(recs)), ('com fotos', len(shots)), ('com descrição', len(descs)),
+                               ('com cheats', len(chts)), ('com cheats seus', len(mine)), ('coleções', struct.unpack_from('<H', colls, 8)[0]),
+                               ('versões que saíram', len(moved))],
+                      'moved': moved, 'by_save': by_save, 'by_list': by_list, 'no_cover': missing, 'no_desc': no_desc, 'warn': warn}, bk)
+    print('painel: GEARMENU/painel.html' + (' e %s/painel.html' % bk if bk else ''))
 
 def pack_bytes(sig, version, recs, extra=(0, 0)):
     """Cabeçalho (marca, versão, nº) + índice de hashes em ordem + registros."""
@@ -457,11 +652,12 @@ def pack_bytes(sig, version, recs, extra=(0, 0)):
     index = b''.join(struct.pack('<I', h) for h in order); index = index.ljust(-(-len(index) // 512) * 512, b'\0')
     return head + index + b''.join(recs[h] for h in order)
 
-def write_packs(gm, recs, chts, infos, shots=None, colls=None):
+def write_packs(gm, recs, chts, infos, shots=None, colls=None, descs=None):
     """Grava os pacotes em `gm` a partir de {hash do nome: registro} (e o colls.gmc já pronto)."""
     gm.mkdir(exist_ok=True)
     (gm / 'covers.gmc').write_bytes(pack_bytes(b'GMCV', 2, recs, (W // 8, H // 8)))
-    for f, sig, ver, d in (('cheats.gmc', b'GMCH', 2, chts), ('info.gmc', b'GMCI', 1, infos), ('shots.gmc', b'GMCP', 1, shots or {})):
+    for f, sig, ver, d in (('cheats.gmc', b'GMCH', 2, chts), ('info.gmc', b'GMCI', 1, infos), ('shots.gmc', b'GMCP', 1, shots or {}),
+                           ('desc.gmc', b'GMCD', 1, descs or {})):
         if d: (gm / f).write_bytes(pack_bytes(sig, ver, d))
         else: (gm / f).unlink(missing_ok=True)
     if colls: (gm / 'colls.gmc').write_bytes(colls)

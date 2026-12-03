@@ -6,6 +6,7 @@ LDFLAGS = -mz80 --no-std-crt0 --code-loc 0x0100 --data-loc 0xca00 -Wl-b_BANK7=0x
 # textos, temas, fonte, logotipo e música: página 7 do ROM, vista no slot 2 depois da abertura (src/main.c)
 BANK7   = build/themes.rel build/music.rel build/assets.rel
 $(BANK7): CFLAGS += --constseg BANK7
+build/screens.rel: CFLAGS += --codeseg BANK7 --constseg BANK7      # telas extras: código também na página 7
 SRC     = $(filter-out src/hello.c,$(wildcard src/*.c))
 OBJ     = build/crt0.rel $(patsubst src/%.c,build/%.rel,$(SRC)) build/assets.rel build/drvglue.rel
 # Python com pillow, numpy e z80. Caminhos desta máquina (outro Python, ROMs de referência) vão em local.mk.
@@ -89,6 +90,7 @@ test: build/gearmenu.gg build/gearmenu.mso build/test.img build/card.img
 	$(PY) tools/test_cheats.py build/gearmenu.gg build/card.img
 	$(PY) tools/test_ui.py build/gearmenu.gg build/card.img
 	$(PY) tools/test_features.py build/gearmenu.gg build/card.img
+	$(PY) tools/test_cartao.py build/cartaotest
 	$(PY) tools/test_sort.py build/gearmenu.gg build/sorttest
 	$(PY) tools/test_os.py build/gearmenu.mso build/card.img
 	@if [ -n "$(SONIC_ROM)" ] && [ -e "$(SONIC_ROM)" ]; then $(PY) tools/test_intro.py build/gearmenu.gg "$(SONIC_ROM)" | tail -4; \
