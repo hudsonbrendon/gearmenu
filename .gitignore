@@ -1,0 +1,6 @@
+build/
+local.mk
+local-sonic.gg
+ref/
+__pycache__/
+.DS_Store
