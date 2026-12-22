@@ -4,8 +4,8 @@
 covers, game info, cheats, themes and saves, written from scratch.</b></p>
 
 <p align="center">
-<a href="https://github.com/99retro/gearmenu/actions/workflows/build.yml"><img src="https://github.com/99retro/gearmenu/actions/workflows/build.yml/badge.svg" alt="build"></a>
-<a href="https://github.com/99retro/gearmenu/releases"><img src="https://img.shields.io/github/v/release/99retro/gearmenu" alt="release"></a>
+<a href="https://github.com/hudsonbrendon/gearmenu/actions/workflows/build.yml"><img src="https://github.com/hudsonbrendon/gearmenu/actions/workflows/build.yml/badge.svg" alt="build"></a>
+<a href="https://github.com/hudsonbrendon/gearmenu/releases"><img src="https://img.shields.io/github/v/release/hudsonbrendon/gearmenu" alt="release"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT"></a>
 <a href="https://buymeacoffee.com/hudsonbrendon"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-%E2%98%95-FFDD00?logo=buymeacoffee&logoColor=black" alt="Buy me a coffee"></a>
 </p>
@@ -14,8 +14,8 @@ covers, game info, cheats, themes and saves, written from scratch.</b></p>
 
 Gear Menu is a firmware of its own for the **Flash Gear / EverDrive GG** cartridge (the Game Gear clone of the
 Master EverDrive v1). It reads the SD card, lists your folders and loads Game Gear, Master System and SG-1000 games.
-It is the sibling of [Cube Menu](https://github.com/99retro/cubemenu) (GameCube) and
-[Cast Menu](https://github.com/99retro/castmenu) (Dreamcast).
+It is the sibling of [Cube Menu](https://github.com/hudsonbrendon/cubemenu) (GameCube) and
+[Cast Menu](https://github.com/hudsonbrendon/castmenu) (Dreamcast).
 
 It runs **as a game**: copy `gearmenu.gg` to the root of the card and open it from the cartridge's stock menu.
 It does not replace the system stored in the cartridge; power off and on and the stock menu is back.
@@ -63,7 +63,7 @@ It does not replace the system stored in the cartridge; power off and on and the
 
 ## Install
 
-1. Download `gearmenu.gg` from the [releases](https://github.com/99retro/gearmenu/releases) and copy it to the
+1. Download `gearmenu.gg` from the [releases](https://github.com/hudsonbrendon/gearmenu/releases) and copy it to the
    root of the SD card.
 2. Optional, for covers, game info, cheats and saves: with the card mounted, run
    `python3 tools/cartao.py /Volumes/YOURCARD` (needs `pillow`). It identifies each ROM by CRC32 in the No-Intro lists
